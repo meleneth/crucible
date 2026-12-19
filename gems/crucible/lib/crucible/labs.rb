@@ -95,8 +95,46 @@ module Crucible
 
     # Companion design fixture, deliberately separate from the existing Rovlem
     # action contract. These are authored examples, not imported game content.
+    def self.rovlem_progression_vocabulary
+      Crucible.vocabulary do
+        semantic :ingredient do
+          references :item
+          role :consumes
+          collection
+          optional
+          attribute :quantity, :positive_count
+        end
+        semantic :product do
+          references :item
+          role :produces
+          collection
+          optional
+          attribute :quantity, :positive_count
+        end
+        semantic :prerequisite do
+          references :milestone
+          role :requires
+          collection
+          optional
+        end
+        semantic :facility do
+          references :milestone
+          role :capability
+          collection
+          optional
+          alternatives
+        end
+        semantic :grant do
+          references :milestone
+          role :unlocks
+          collection
+          optional
+        end
+      end
+    end
+
     def self.rovlem_progression
-      Crucible.domain(:rovlem_progression) do
+      Crucible.domain(:rovlem_progression, vocabulary: rovlem_progression_vocabulary) do
         semantic_type :positive_count, base: :integer, minimum: 1
         definition :item do
           property :display, :string
@@ -108,20 +146,92 @@ module Crucible
         end
         definition :action do
           property :display, :string
-          relationship :inputs, target: :item, many: true, required: false,
-            semantic: :consumes, attributes: {quantity: :positive_count}
-          relationship :requirements, target: :milestone, many: true, required: false,
-            semantic: :requires
-          relationship :alternatives, target: :milestone, many: true, required: false,
-            semantic: :capability, match: :any
-          relationship :outputs, target: :item, many: true, required: false,
-            semantic: :produces, attributes: {quantity: :positive_count}
-          relationship :unlocks, target: :milestone, many: true, required: false,
-            semantic: :unlocks
+          consumes :inputs, :ingredient
+          requires :requirements, :prerequisite
+          capability :alternatives, :facility
+          produces :outputs, :product
+          unlocks :unlocks, :grant
         end
-        dependency_view :production, processes: :action, focus: :item,
-          adjacent_by: %i[category tier]
+        projection :production do
+          processes :action
+          focus :item
+          peers do
+            same :category, :tier
+          end
+        end
       end
+    end
+
+    # A separate, optional grammar over the exact same domain contract.
+    def self.rovlem_progression_grammar(domain)
+      Crucible.grammar(domain) do
+        declaration :item do
+          field :label, into: :display
+        end
+        declaration :action do
+          field :label, into: :display
+          entry :consumes, into: :inputs do
+            target
+            attribute :quantity
+          end
+          entry :produces, into: :outputs do
+            target
+            attribute :quantity
+          end
+          entry :requires, into: :requirements do
+            target
+          end
+          entry :either, into: :alternatives do
+            target
+          end
+          entry :unlock, into: :unlocks do
+            target
+          end
+        end
+      end
+    end
+
+    def self.rovlem_compact_source
+      <<~RUBY
+        item :ore do
+          label "Iron ore"
+          category :ore
+          tier 2
+        end
+        item :coal do
+          label "Coal"
+          category :fuel
+          tier 1
+        end
+        item :iron do
+          label "Iron bars"
+          category :bar
+          tier 2
+        end
+        item :tin do
+          label "Tin bars"
+          category :bar
+          tier 2
+        end
+        milestone :smithing_20 do
+          display "Smithing 20"
+        end
+        milestone :furnace do
+          display "Furnace"
+        end
+        milestone :forge do
+          display "Forge"
+        end
+        action :smelt do
+          label "Smelt iron"
+          consumes :ore, 2 # ore required per smelt
+          consumes :coal, 1
+          requires :smithing_20
+          either :furnace
+          either :forge
+          produces :iron, 1
+        end
+      RUBY
     end
 
     # A canonical source fixture deliberately includes an unused product, an

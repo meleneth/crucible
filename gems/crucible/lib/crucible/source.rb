@@ -6,10 +6,12 @@ module Crucible
   # Canonical authoring grammar derived from a domain. Never executes source.
   # Existing arbitrary Ruby DSLs need explicit adapters.
   class Source
-    attr_reader :domain, :source, :workspace, :revision
+    attr_reader :domain, :source, :workspace, :revision, :grammar
 
-    def initialize(domain, source)
+    def initialize(domain, source, grammar: nil)
+      raise Invalid, "Grammar belongs to another domain" if grammar && !grammar.domain.equal?(domain)
       @domain = domain
+      @grammar = grammar
       @source = source.dup.freeze
       @revision = Digest::SHA256.hexdigest(@source).freeze
       @ranges = {}
@@ -32,22 +34,47 @@ module Crucible
         @identities[key] = [args.first.location.start_offset, args.first.location.end_offset]
         raise Invalid, "Duplicate record #{key.inspect}" if records.key?(key)
         fields = {}
+        field_modes = {}
         body = node.block.body
         if body && !body.is_a?(Prism::StatementsNode)
           raise Invalid, "Unsupported definition body"
         end
         (body ? body.body : []).each do |field|
           require_call!(field)
-          name = field.name
+          mapping = grammar&.resolve(type, field.name)
+          name = mapping ? mapping[:field] : field.name
           unless definition[:properties].key?(name) || definition[:relationships].key?(name)
             raise Invalid, "Unknown field #{name}"
           end
-          raise Invalid, "Duplicate field #{name}" if fields.key?(name)
           values = arguments(field)
-          raise Invalid, "Expected one literal argument" unless values.size == 1 && field.block.nil?
-          value = values.first
-          fields[name] = literal(value)
-          index_literal(value, [key, name])
+          if mapping && mapping[:kind] == :entry
+            if field_modes[name] == :literal || !field.block.nil? || values.size != mapping[:paths].size
+              raise Invalid, "Invalid or mixed compact field #{name}"
+            end
+            field_modes[name] = :entry
+            fields[name] ||= []
+            address = [key, name, fields[name].length]
+            entry = mapping[:attributed] ? {attributes: {}} : nil
+            mapping[:paths].zip(values).each do |path, value|
+              parsed_value = literal(value)
+              if path.empty?
+                entry = parsed_value
+              elsif path.first == :target
+                entry[:target] = parsed_value
+              else
+                entry[:attributes][path.last] = parsed_value
+              end
+              index_literal(value, address + path)
+            end
+            fields[name] << entry
+          else
+            raise Invalid, "Duplicate field #{name}" if fields.key?(name)
+            raise Invalid, "Expected one literal argument" unless values.size == 1 && field.block.nil?
+            field_modes[name] = :literal
+            value = values.first
+            fields[name] = literal(value)
+            index_literal(value, [key, name])
+          end
         end
         records[key] = fields
         @declarations[key] = [node.location.start_offset, node.location.end_offset]
@@ -130,7 +157,7 @@ module Crucible
       ordered.reverse_each do |first, last, replacement|
         candidate[first...last] = replacement.b
       end
-      self.class.new(domain, candidate.force_encoding(source.encoding))
+      self.class.new(domain, candidate.force_encoding(source.encoding), grammar: grammar)
     end
 
     def field_range(key, field, *path)

@@ -21,14 +21,15 @@ module Crucible
     end
   end
 
-  def self.domain(name, &block)
-    builder = DomainBuilder.new(name)
+  def self.domain(name, vocabulary: nil, &block)
+    builder = DomainBuilder.new(name, vocabulary: vocabulary)
     builder.instance_eval(&block)
     builder.compile
   end
 
   class DomainBuilder
-    def initialize(name)
+    def initialize(name, vocabulary: nil)
+      @vocabulary = vocabulary
       @name = name.to_sym
       @definitions = {}
       @types = {}
@@ -40,7 +41,7 @@ module Crucible
     end
 
     def definition(name, &block)
-      builder = DefinitionBuilder.new
+      builder = DefinitionBuilder.new(@vocabulary)
       builder.instance_eval(&block)
       insert(@definitions, name, builder.data)
     end
@@ -54,8 +55,15 @@ module Crucible
       })
     end
 
+    def projection(name, &block)
+      builder = ProjectionBuilder.new
+      builder.instance_eval(&block)
+      dependency_view(name, **builder.compile)
+    end
+
     def compile
-      Domain.new(name: @name, types: @types, definitions: @definitions, dependency_views: @dependency_views)
+      Domain.new(name: @name, types: @types, definitions: @definitions,
+                 dependency_views: @dependency_views, relationship_semantics: @vocabulary&.semantics || {})
     end
 
     private
@@ -70,7 +78,8 @@ module Crucible
   class DefinitionBuilder
     attr_reader :data
 
-    def initialize
+    def initialize(vocabulary = nil)
+      @vocabulary = vocabulary
       @data = {properties: {}, relationships: {}, operations: {}}
     end
 
@@ -79,7 +88,7 @@ module Crucible
     end
 
     def relationship(name, target:, many: false, required: true, kind: :reference, attributes: {},
-                     semantic: nil, match: :all)
+                     semantic: nil, match: :all, concept: nil)
       unless %i[reference membership containment connection].include?(kind)
         raise Invalid, "Unknown relationship kind #{kind}"
       end
@@ -101,7 +110,22 @@ module Crucible
       elsif match != :all
         raise Invalid, "Dependency match needs a semantic role"
       end
+      spec[:concept] = concept if concept
       field(name, :relationships, spec)
+    end
+
+    # Compose a named relationship concept without repeating its contract.
+    def uses(name, concept)
+      spec = @vocabulary&.fetch(concept) || raise(Invalid, "No relationship vocabulary")
+      relationship(name, **spec, concept: concept.to_sym)
+    end
+
+    %i[consumes requires cost capability produces unlocks].each do |role|
+      define_method(role) do |name, concept|
+        spec = @vocabulary&.fetch(concept) || raise(Invalid, "No relationship vocabulary")
+        raise Invalid, "Concept #{concept} is not #{role}" unless spec[:semantic] == role
+        uses(name, concept)
+      end
     end
 
     def operation(name, inputs: {}, outputs: {})
@@ -129,9 +153,10 @@ module Crucible
     BUILTINS = %i[integer decimal string boolean symbol].freeze
     attr_reader :schema
 
-    def initialize(name:, types:, definitions:, dependency_views: {})
+    def initialize(name:, types:, definitions:, dependency_views: {}, relationship_semantics: {})
       spec = {version: 1, name: name, types: types, definitions: definitions}
       spec[:dependency_views] = dependency_views unless dependency_views.empty?
+      spec[:relationship_semantics] = relationship_semantics unless relationship_semantics.empty?
       @schema = Crucible.freeze_tree(spec)
       types.each_key { |name| resolve_type(name) }
       definitions.each_value do |definition|
@@ -350,16 +375,21 @@ module Crucible
     end
 
     def resolve(domain, descriptor)
-      semantic = descriptor.fetch(:type)
-      base = domain.resolve_type(semantic).fetch(:base)
+      semantics = if descriptor.key?(:type)
+        semantic = descriptor.fetch(:type)
+        [semantic, domain.resolve_type(semantic).fetch(:base)]
+      else
+        descriptor.values_at(:concept, :semantic, :kind).compact
+      end
       @entries.filter_map do |name, entry|
-        name if [semantic, base].include?(entry[:semantic])
+        name if semantics.include?(entry[:semantic])
       end.freeze
     end
   end
 end
 
 require_relative "crucible/dependency_graph"
+require_relative "crucible/language"
 require_relative "crucible/modifiers"
 require_relative "crucible/labs"
 require_relative "crucible/weighted_pool"
