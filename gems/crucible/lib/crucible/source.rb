@@ -14,6 +14,7 @@ module Crucible
       @revision = Digest::SHA256.hexdigest(@source).freeze
       @ranges = {}
       @declarations = {}
+      @identities = {}
       parsed = Prism.parse(@source)
       raise Invalid, parsed.errors.map(&:message).join("; ") unless parsed.success?
       records = {}
@@ -28,6 +29,7 @@ module Crucible
         id = literal(args.first)
         raise Invalid, "Expected symbol identity" unless id.is_a?(Symbol)
         key = [type, id]
+        @identities[key] = [args.first.location.start_offset, args.first.location.end_offset]
         raise Invalid, "Duplicate record #{key.inspect}" if records.key?(key)
         fields = {}
         body = node.block.body
@@ -53,6 +55,7 @@ module Crucible
       @workspace = Workspace.new(domain, records)
       @ranges = Crucible.freeze_tree(@ranges)
       @declarations = Crucible.freeze_tree(@declarations)
+      @identities = Crucible.freeze_tree(@identities)
       freeze
     end
 
@@ -73,6 +76,46 @@ module Crucible
         prefix = source.empty? || source.end_with?("\n") ? "" : "\n"
         patches << [source.bytesize, source.bytesize, prefix + text]
       end
+      apply_patches(patches)
+    end
+
+    # Select a unique member by its typed target, not its collection position.
+    def member_address(key, field, target, *path)
+      relationship = domain.definition(key.first)[:relationships].fetch(field) { raise Invalid, "Unknown relationship" }
+      raise Invalid, "Expected many relationship" unless relationship[:many]
+      record = workspace.records.fetch(key) { raise Invalid, "Unknown record" }
+      entries = workspace.entries_for(record[field], relationship)
+      matches = entries.each_index.select { |index| entries[index][:target] == target }
+      raise Invalid, "Member missing or ambiguous" unless matches.size == 1
+      Crucible.freeze_tree([key, field, matches.first, *path])
+    end
+
+    # Rename one authored identity and all typed references to it. Ordinary
+    # symbol-valued properties, comments and unrelated types are untouched.
+    def rename(key, new_id, expected_revision: revision)
+      raise Invalid, "Stale source revision" unless expected_revision == revision
+      raise Invalid, "Expected symbol identity" unless new_id.is_a?(Symbol)
+      first, last = @identities.fetch(key) { raise Invalid, "Unknown declaration" }
+      return self if key.last == new_id
+      raise Invalid, "Identity already exists" if workspace.records.key?([key.first, new_id])
+      patches = [[first, last, encode(new_id)]]
+      workspace.records.each do |source_key, record|
+        domain.definition(source_key.first)[:relationships].each do |field, relationship|
+          workspace.entries_for(record[field], relationship).each_with_index do |entry, index|
+            next unless entry[:target] == key
+            address = [source_key, field]
+            address << index if relationship[:many]
+            address << :target unless relationship.fetch(:attributes, {}).empty?
+            address << 1 if relationship[:target].is_a?(Array)
+            from, to = @ranges.fetch(address) { raise Invalid, "Unsupported reference address" }
+            patches << [from, to, encode(new_id)]
+          end
+        end
+      end
+      apply_patches(patches)
+    end
+
+    private def apply_patches(patches)
       ordered = patches.sort_by { |first, last, _| [first, last] }
       ordered.each_cons(2) do |left, right|
         raise Invalid, "Overlapping source edits" if left[1] > right[0] || left[0] == right[0]
