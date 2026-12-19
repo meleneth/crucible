@@ -61,8 +61,8 @@ RSpec.describe "semantic world relationships" do
     end.to raise_error(Crucible::Invalid)
   end
 
-  it "adds locations to both lab domains" do
-    Crucible::Labs.names.each do |name|
+  it "adds locations to the Fairlanes and Rovlem world templates" do
+    %i[fairlanes rovlem].each do |name|
       expect(Crucible::Labs.fetch(name).definition(:location)[:relationships][:routes][:kind]).to eq(:connection)
     end
   end

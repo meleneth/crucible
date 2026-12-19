@@ -75,8 +75,14 @@ module Crucible
       end
       @edges = Crucible.freeze_tree(projected)
       @groups = Crucible.freeze_tree(requirements)
-      endpoints = edges.flat_map { |edge| [edge[:source], edge[:target]] }
-      @nodes = Crucible.freeze_tree((processes + focus + endpoints).uniq.sort_by { |key| key.map(&:to_s) })
+      # Removing the last edge to a milestone must not invalidate its seed.
+      types = view[:processes] + view[:focus]
+      view[:processes].each do |type|
+        workspace.domain.definition(type)[:relationships].each_value do |descriptor|
+          types.concat(Array(descriptor[:target])) if view[:roles].include?(descriptor[:semantic])
+        end
+      end
+      @nodes = Crucible.freeze_tree(keys.select { |type, _| types.include?(type) })
       @outgoing = index_edges(:source)
       @incoming = index_edges(:target)
       freeze

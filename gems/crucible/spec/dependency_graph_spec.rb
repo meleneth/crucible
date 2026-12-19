@@ -67,7 +67,10 @@ RSpec.describe Crucible::DependencyGraph do
       [:action, :salvage] => {display: "Salvage iron", outputs: [{target: :iron, attributes: {quantity: 1}}]}
     })
     revised = updated.workspace.dependency_graph(:production)
-    expect(revised.reachability(seeds: seeds)[:blocked_processes]).to have_key(smelt)
+    result = revised.reachability(seeds: seeds)
+    expect(result[:reachable]).to include([:milestone, :forge])
+    expect(result[:blocked_processes]).to have_key(smelt)
+    expect { revised.reachability(seeds: [[:milestone, :missing]]) }.to raise_error(Crucible::Invalid)
     expect(revised.reachability[:reachable]).to include(iron, [:item, :axe])
   end
 
