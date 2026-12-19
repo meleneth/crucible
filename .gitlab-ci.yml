@@ -1,0 +1,14 @@
+image: ruby:4.0
+
+stages:
+  - test
+
+gem_tests:
+  stage: test
+  parallel:
+    matrix:
+      - GEM_DIR: [gems/crucible, gems/crucible-charts]
+  script:
+    - cd "$GEM_DIR"
+    - bundle install
+    - bundle exec rspec
