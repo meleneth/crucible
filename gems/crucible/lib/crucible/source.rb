@@ -117,6 +117,81 @@ module Crucible
       apply_patches(patches)
     end
 
+    # Describe structural editing directly from the authored grammar and
+    # semantic schema. Consumers do not infer whether a field is editable.
+    def member_editor(key, field)
+      relationship = domain.definition(key.first)[:relationships].fetch(field) { raise Invalid, "Unknown relationship" }
+      raise Invalid, "Expected many relationship" unless relationship[:many]
+      record = workspace.records.fetch(key) { raise Invalid, "Unknown record" }
+      statements = @field_statements.fetch([key, field], [])
+      tokens = (grammar&.declarations&.fetch(key.first, {}) || {}).select do |_, mapping|
+        mapping[:kind] == :entry && mapping[:field] == field
+      end
+      mode = :unavailable
+      reason = "Field is absent and has no compact grammar"
+      if !tokens.empty? && (statements.all? { |entry| entry[:compact] } || record[field] == [])
+        begin
+          if statements.empty?
+            declaration_insertion_line(key)
+          else
+            statements.each { |statement| statement_line(*statement[:range]) }
+          end
+          mode = :compact
+          reason = nil
+        rescue Invalid => error
+          reason = error.message
+        end
+      elsif @ranges.key?([key, field]) && record[field].is_a?(Array)
+        mode = :literal
+        reason = nil
+      end
+      attributes = relationship.fetch(:attributes, {}).to_h do |name, descriptor|
+        type = domain.resolve_type(descriptor.fetch(:type))
+        [name, type.merge(descriptor).merge(required: descriptor.fetch(:required, true))]
+      end
+      candidates = workspace.records.keys.select { |candidate| Array(relationship[:target]).include?(candidate.first) }
+        .sort_by { |candidate| candidate.map(&:to_s) }.map do |candidate|
+        label = workspace.records.fetch(candidate)[:display]
+        {id: candidate, label: label.is_a?(String) ? label : candidate.last.to_s}
+      end
+      token_specs = tokens.map do |token, mapping|
+        {name: token, attributes: mapping[:paths].filter_map { |path| path.last if path.first == :attributes }}
+      end
+      Crucible.freeze_tree({
+        field: field, mode: mode, reason: reason,
+        members: workspace.entries_for(record[field], relationship),
+        candidates: candidates, attributes: attributes, tokens: token_specs
+      })
+    end
+
+    # Unified structural entry point. Compact calls preserve line trivia;
+    # canonical arrays use the established literal replacement contract.
+    def replace_members(key, field, members:, expected_revision: revision)
+      raise Invalid, "Stale source revision" unless expected_revision == revision
+      raise Invalid, "Expected member sequence" unless members.is_a?(Array)
+      editor = member_editor(key, field)
+      case editor[:mode]
+      when :compact
+        edit_members(key, field, members: members, expected_revision: expected_revision)
+      when :literal
+        original = workspace.records.fetch(key).fetch(field)
+        used = {}
+        replacement = members.map do |member|
+          if member.is_a?(Integer) && member >= 0 && member < original.size && !used[member]
+            used[member] = true
+            original.fetch(member)
+          elsif member.is_a?(Hash) && member.keys == [:insert]
+            member[:insert]
+          else
+            raise Invalid, "Invalid or repeated member index or insertion"
+          end
+        end
+        edit({[key, field] => replacement}, expected_revision: expected_revision)
+      else
+        raise Invalid, editor[:reason]
+      end
+    end
+
     # Replace the order of compact calls with a sequence of revision-local
     # existing member indices and explicit {insert: value, token: optional}
     # entries. Omitted indices are deleted. Comments on a member's line move

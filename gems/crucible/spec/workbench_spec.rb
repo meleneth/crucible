@@ -40,6 +40,14 @@ RSpec.describe Crucible::Workbench do
     expect(workbench.snapshot(source)[:views][:materials]).not_to have_key(:inspectors)
   end
 
+  it "includes typed editing contracts in the inspector catalog" do
+    result = workbench.snapshot(source, catalog: true)
+    inspector = result[:views][:materials][:inspectors].find { |entry| entry[:id] == [:action, :smelt] }[:data]
+    inputs = inspector[:member_editors].find { |entry| entry[:field] == :inputs }
+    expect(inputs[:mode]).to eq(:compact)
+    expect(inputs[:candidates]).to include(a_hash_including(id: [:item, :tin]))
+  end
+
   it "exposes resolved affordances rather than hard-coded project widgets" do
     result = workbench.snapshot(source, selections: {materials: [:action, :smelt]})
     inspector = result[:views][:materials][:panels][:content_inspector][:data]

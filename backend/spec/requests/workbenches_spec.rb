@@ -135,4 +135,47 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(head(b)["source"]).to eq(first["source"])
     expect(b.revisions.count).to eq(1)
   end
+  it "creates typed records, edits primitive properties and persists relationship additions, reordering and removals" do
+    project = create_project
+    first = head(project)
+    submit = lambda do |data, operation|
+      post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"],
+        revision: data["revision"], operation: operation}, as: :json
+      expect(response).to have_http_status(:ok)
+      JSON.parse(response.body)
+    end
+    created = submit.call(first, {kind: "create", definition: "item", value: "copper",
+      fields: {display: "Copper bar", category: "bar", tier: "2"}})
+    expect(created["chart"]["nodes"]).to include(a_hash_including("id" => ["item", "copper"]))
+    edited = submit.call(created, {kind: "property", id: ["item", "copper"], field: "tier", value: "3"})
+    added = submit.call(edited, {kind: "members", id: ["action", "smelt"], field: "inputs",
+      members: [0, 1, {insert: {target: ["item", "copper"], attributes: {quantity: "4"}}}]})
+    expect(added["source"]).to include("consumes :copper, 4")
+    moved = submit.call(added, {kind: "members", id: ["action", "smelt"], field: "inputs", members: [2, 0, 1]})
+    expect(moved["source"]).to match(/consumes :copper, 4.*consumes :ore, 2/m)
+    removed = submit.call(moved, {kind: "members", id: ["action", "smelt"], field: "inputs", members: [1, 2]})
+    expect(removed["source"]).not_to include("consumes :copper, 4")
+    deleted = submit.call(removed, {kind: "delete", id: ["item", "copper"]})
+    expect(deleted["chart"]["nodes"]).not_to include(a_hash_including("id" => ["item", "copper"]))
+    expect(head(project)["revision_id"]).to eq(deleted["revision_id"])
+    expect(project.revisions.count).to eq(7)
+  end
+
+  it "rejects invalid member targets and referenced deletes without changing the saved revision" do
+    project = create_project
+    data = head(project)
+    ops = [
+      {kind: "members", id: ["action", "smelt"], field: "inputs",
+        members: [{insert: {target: ["milestone", "forge"], attributes: {quantity: "2"}}}]},
+      {kind: "members", id: ["action", "smelt"], field: "inputs",
+        members: [{insert: {target: ["item", "ore"], attributes: {quantity: "0"}}}]},
+      {kind: "delete", id: ["item", "ore"]}
+    ]
+    ops.each do |operation|
+      post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"],
+        revision: data["revision"], operation: operation}, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+    expect(project.revisions.count).to eq(1)
+  end
 end

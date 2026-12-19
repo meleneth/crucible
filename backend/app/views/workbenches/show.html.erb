@@ -18,6 +18,14 @@
   <% if flash[:notice] %><p class="cw-status"><%= flash[:notice] %></p><% end %>
   <div class="cw-status" role="status" aria-live="polite" data-workbench-target="status">Loading workbench…</div>
   <div class="cw-grid">
+    <section class="cw-panel cw-content-panel">
+      <header class="cw-panel-head"><h2>Project content</h2><span data-workbench-target="contentSummary"></span></header>
+      <div class="cw-content" data-workbench-target="content"></div>
+    </section>
+    <section class="cw-panel cw-create-panel">
+      <header class="cw-panel-head"><h2>New record</h2></header>
+      <div class="cw-create" data-workbench-target="create"></div>
+    </section>
     <section class="cw-panel cw-graph-panel">
       <header class="cw-panel-head"><h2>Dependency graph</h2><span data-workbench-target="summary"></span></header>
       <div class="cw-graph-scroll" data-workbench-target="graph"></div>

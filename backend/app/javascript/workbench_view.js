@@ -79,6 +79,8 @@ export class WorkbenchView {
     this.selected = null
     this.data = null
     this.pendingSeeds = null
+    this.createType = null
+    this.contentFilter = ""
     this.busy = false
     this.disposed = false
   }
@@ -120,9 +122,9 @@ export class WorkbenchView {
       this.pendingSeeds = null
       this.targets.source.value = result.source
       if (after) after(result)
-      if (!result.chart.nodes.some(node => same(node.id, this.selected))) {
+      if (!(this.view.inspectors || []).some(entry => same(entry.id, this.selected)) && !result.chart.nodes.some(node => same(node.id, this.selected))) {
         this.selected = result.chart.nodes.find(node => node.focused &&
-          result.chart.edges.some(edge => same(edge.target, node.id)))?.id || result.chart.nodes[0]?.id || null
+          result.chart.edges.some(edge => same(edge.target, node.id)))?.id || result.chart.nodes[0]?.id || this.view.inspectors?.[0]?.id || null
       }
       this.render()
       this.status("Saved revision " + result.revision_number + " · " + result.revision.slice(0, 10))
@@ -169,17 +171,164 @@ export class WorkbenchView {
     if (focusGraph) [...this.targets.graph.querySelectorAll("[data-node-key]")]
       .find(el => el.dataset.nodeKey === key(id))?.focus()
   }
-  get view() { return Object.values(this.data.snapshot.views)[0] }
+  get view() { return Object.values(this.data.snapshot?.views || {})[0] || {} }
   panel(kind) { return Object.values(this.view.panels).find(panel => panel.kind === kind)?.data }
   node(id) { return this.data.chart.nodes.find(node => same(node.id, id)) }
-  label(id) { return this.node(id)?.label || id?.join(" / ") || "Unknown" }
+  label(id) {
+    const entry = this.view.inspectors?.find(candidate => same(candidate.id, id))
+    return this.node(id)?.label || entry?.data?.record?.fields?.display || id?.join(" / ") || "Unknown"
+  }
   selectButton(id) { return button(this.label(id), () => this.select(id)) }
   render() {
+    this.renderContent()
+    this.renderCreate()
     this.renderGraph()
     this.renderInspector()
     this.renderCoverage()
     this.renderAudit()
     this.renderSeeds()
+  }
+  renderContent() {
+    const el = this.targets.content
+    const entries = this.view.inspectors || []
+    const search = html("input", undefined, "cw-content-search")
+    search.type = "search"; search.placeholder = "Filter records"; search.value = this.contentFilter
+    search.setAttribute("aria-label", "Filter content")
+    const list = html("div", undefined, "cw-content-list")
+    const renderList = () => {
+      list.replaceChildren()
+      const query = this.contentFilter.toLowerCase()
+      const filtered = entries.filter(entry => (this.label(entry.id) + " " + entry.id.join(" ")).toLowerCase().includes(query))
+      this.targets.contentSummary.textContent = filtered.length + " / " + entries.length
+      for (const entry of filtered) {
+        const row = html("div", undefined, "cw-content-row" + (same(entry.id, this.selected) ? " cw-selected-row" : ""))
+        row.append(this.selectButton(entry.id), html("span", entry.id[0] + " · " + entry.id[1], "cw-muted"))
+        if (!entry.data.in_projection) row.append(html("span", "Outside graph", "cw-pill cw-warning"))
+        list.append(row)
+      }
+      if (!filtered.length) list.append(html("p", "No matching records.", "cw-muted"))
+    }
+    search.addEventListener("input", () => { this.contentFilter = search.value; renderList() })
+    el.replaceChildren(search, list); renderList()
+  }
+  // Render primitive input controls from the compiled descriptor. Values
+  // remain strings at the transport boundary; Ruby validates/coerces them.
+  valueInput(descriptor, value, label) {
+    const input = html(descriptor.base === "boolean" ? "select" : "input")
+    input.setAttribute("aria-label", label)
+    if (descriptor.base === "boolean") {
+      input.append(new Option("Choose…", ""), new Option("True", "true"), new Option("False", "false"))
+    } else if (descriptor.base === "integer" || descriptor.base === "decimal") {
+      input.type = "number"; input.step = descriptor.base === "integer" ? "1" : "any"
+      if (descriptor.minimum !== undefined) input.min = descriptor.minimum
+      if (descriptor.maximum !== undefined) input.max = descriptor.maximum
+    } else {
+      input.type = "text"
+      if (descriptor.base === "symbol") input.pattern = "[a-z_][a-zA-Z0-9_]{0,63}"
+    }
+    input.required = descriptor.required === true
+    if (value !== undefined && value !== null) input.value = String(value)
+    return input
+  }
+  renderCreate() {
+    const el = this.targets.create
+    const definitions = this.data.definitions || []
+    if (!definitions.length) { el.replaceChildren(html("p", "No authorable definitions.", "cw-muted")); return }
+    if (!definitions.some(definition => definition.name === this.createType)) this.createType = definitions[0].name
+    const type = html("select")
+    type.setAttribute("aria-label", "Record definition")
+    definitions.forEach(definition => type.append(new Option(title(definition.name), definition.name)))
+    type.value = this.createType
+    const form = html("form", undefined, "cw-create-form")
+    form.append(html("label", "Definition"), type)
+    const definition = definitions.find(candidate => candidate.name === this.createType)
+    type.addEventListener("change", () => { this.createType = type.value; this.renderCreate() })
+    if (!definition.creatable) {
+      form.append(html("p", "Create this definition in source to supply its required relationships.", "cw-muted"))
+      el.replaceChildren(form); return
+    }
+    const id = this.valueInput({base: "symbol", required: true}, "", "New record identity")
+    form.append(html("label", "Identity"), id)
+    const inputs = new Map()
+    for (const property of definition.properties) {
+      const input = this.valueInput(property, undefined, "New " + title(property.name))
+      inputs.set(property.name, input); form.append(html("label", title(property.name)), input)
+    }
+    const save = html("button", "Create record", "cw-button cw-primary"); save.type = "submit"; form.append(save)
+    form.addEventListener("submit", event => {
+      event.preventDefault()
+      const fields = Object.fromEntries([...inputs].filter(([, input]) => input.value !== "").map(([name, input]) => [name, input.value]))
+      const identity = [definition.name, id.value]
+      this.edit({kind: "create", definition: definition.name, value: id.value, fields}, () => {this.selected = identity})
+    })
+    el.replaceChildren(form)
+  }
+  memberEditor(container, record, editor) {
+    const field = html("section", undefined, "cw-member-editor")
+    this.section(field, title(editor.field), editor.members.length)
+    if (editor.mode === "unavailable") {
+      field.append(html("p", editor.reason || "Edit this relationship in source.", "cw-muted"))
+      container.append(field); return
+    }
+    if (editor.mode === "literal") field.append(html("p", "Structural edits replace this collection literal.", "cw-muted"))
+    const order = editor.members.map((_, index) => index)
+    const submit = members => this.edit({kind: "members", id: record.id, field: editor.field, members})
+    editor.members.forEach((member, index) => {
+      const row = html("div", undefined, "cw-member-row")
+      const detail = html("div")
+      detail.append(this.selectButton(member.target))
+      const attrs = Object.entries(member.attributes || {}).map(([name, value]) => title(name) + ": " + value).join(" · ")
+      if (attrs) detail.append(html("div", attrs, "cw-muted"))
+      row.append(detail)
+      const actions = html("div", undefined, "cw-actions")
+      if (index > 0) actions.append(button("↑", () => {
+        const moved = [...order]; [moved[index - 1], moved[index]] = [moved[index], moved[index - 1]]; submit(moved)
+      }, "cw-button"))
+      if (index < order.length - 1) actions.append(button("↓", () => {
+        const moved = [...order]; [moved[index], moved[index + 1]] = [moved[index + 1], moved[index]]; submit(moved)
+      }, "cw-button"))
+      actions.append(button("Remove", () => submit(order.filter(i => i !== index)), "cw-button"))
+      row.append(actions); field.append(row)
+    })
+    if (!editor.candidates.length) {
+      field.append(html("p", "No compatible records. Create a target record first.", "cw-muted"))
+      container.append(field); return
+    }
+    const form = html("form", undefined, "cw-create-form cw-member-form")
+    const target = html("select")
+    target.required = true; target.setAttribute("aria-label", "New " + title(editor.field) + " target")
+    target.append(new Option("Select target…", ""))
+    editor.candidates.forEach(candidate => target.append(new Option(candidate.label + " · " + candidate.id.join(" / "), key(candidate.id))))
+    form.append(html("label", "Target"), target)
+    const token = html("select")
+    if (editor.mode === "compact" && editor.tokens.length > 1) {
+      token.setAttribute("aria-label", "Compact call token")
+      editor.tokens.forEach(item => token.append(new Option(item.name, item.name)))
+      form.append(html("label", "Call"), token)
+    }
+    const attrBox = html("div", undefined, "cw-create-form")
+    let inputs
+    const setupAttributes = () => {
+      inputs = new Map()
+      attrBox.replaceChildren()
+      const chosen = editor.tokens.find(item => item.name === token.value) || editor.tokens[0]
+      for (const [name, descriptor] of Object.entries(editor.attributes || {})) {
+        if (editor.mode === "compact" && !chosen?.attributes.includes(name)) continue
+        const input = this.valueInput({...descriptor, required: editor.mode === "compact" || descriptor.required}, undefined,
+          "New " + title(editor.field) + " " + title(name))
+        inputs.set(name, input); attrBox.append(html("label", title(name)), input)
+      }
+    }
+    token.addEventListener("change", setupAttributes); setupAttributes(); form.append(attrBox)
+    const add = html("button", "Add member", "cw-button cw-primary"); add.type = "submit"; form.append(add)
+    form.addEventListener("submit", event => {
+      event.preventDefault()
+      const attributes = Object.fromEntries([...inputs].filter(([, input]) => input.value !== "").map(([name, input]) => [name, input.value]))
+      const insertion = {insert: {target: JSON.parse(target.value), attributes}}
+      if (editor.mode === "compact" && editor.tokens.length > 1) insertion.token = token.value
+      submit([...order, insertion])
+    })
+    field.append(form); container.append(field)
   }
   renderGraph() {
     const { nodes, edges } = this.data.chart
@@ -235,8 +384,8 @@ export class WorkbenchView {
     const data = this.view.inspectors?.find(entry => same(entry.id, this.selected))?.data
     if (!data?.record) { el.append(html("p", "Select a node.", "cw-muted")); return }
     const record = data.record, node = this.node(record.id)
-    el.append(html("h3", node.label), html("p", record.id.join(" / "), "cw-muted"))
-    el.append(html("span", data.reachable ? "Reachable" : "Not reached", data.reachable ? "cw-pill cw-good" : "cw-pill cw-warning"))
+    el.append(html("h3", this.label(record.id)), html("p", record.id.join(" / "), "cw-muted"))
+    el.append(html("span", !data.in_projection ? "Outside graph" : data.reachable ? "Reachable" : "Not reached", data.reachable ? "cw-pill cw-good" : "cw-pill cw-warning"))
     const rename = html("form", undefined, "cw-inline-form")
     const idInput = html("input"); idInput.value = record.id[1]; idInput.setAttribute("aria-label", "Record identity")
     const renameButton = html("button", "Rename", "cw-button"); renameButton.type = "submit"
@@ -247,18 +396,32 @@ export class WorkbenchView {
       this.edit({kind: "rename", id: record.id, value: idInput.value}, () => { this.selected = changed })
     })
     el.append(rename)
-    if (node.kind !== "process") {
+    if (node && node.kind !== "process") {
       const seeds = this.pendingSeeds ?? this.data.seeds
       const seeded = seeds.some(id => same(id, record.id))
       el.append(button(seeded ? "Remove starting resource" : "Add starting resource", () =>
         this.changeSeeds(seeded ? seeds.filter(id => !same(id, record.id)) : [...seeds, record.id]), "cw-button"))
     }
-    const fields = html("dl", undefined, "cw-fields")
-    for (const name of Object.keys(record.definition.properties)) {
-      if (record.fields[name] === undefined) continue
-      fields.append(html("dt", title(name)), html("dd", String(record.fields[name])))
+    const definition = (this.data.definitions || []).find(def => def.name === record.id[0])
+    this.section(el, "Properties", definition?.properties.length || 0)
+    for (const property of definition?.properties || []) {
+      if (record.fields[property.name] === undefined) continue
+      const form = html("form", undefined, "cw-inline-form cw-property-form")
+      const input = this.valueInput(property, record.fields[property.name], "Edit " + title(property.name))
+      const save = html("button", "Set", "cw-button"); save.type = "submit"
+      form.append(html("label", title(property.name)), input, save)
+      form.addEventListener("submit", event => {
+        event.preventDefault()
+        this.edit({kind: "property", id: record.id, field: property.name, value: input.value})
+      })
+      el.append(form)
     }
-    el.append(fields)
+    for (const editor of data.member_editors || []) this.memberEditor(el, record, editor)
+    el.append(button("Delete record", () => {
+      if (window.confirm("Delete " + this.label(record.id) + " from the current dataset? Earlier revisions retain it.")) {
+        this.edit({kind: "delete", id: record.id})
+      }
+    }, "cw-button cw-danger"))
     const links = [...data.incoming.map(edge => ({edge, peer: edge.source})),
       ...data.outgoing.map(edge => ({edge, peer: edge.target}))]
     this.section(el, "Direct relationships", links.length)
@@ -309,7 +472,7 @@ export class WorkbenchView {
     const el = this.targets.audit, audit = this.panel("audit_panel")
     el.replaceChildren(html("p", audit.reachable.length + " reachable · " + audit.unreachable.length + " not reached", "cw-muted"))
     for (const [field, label] of [["unconnected", "Unconnected content"], ["missing_producers", "Missing producers / external gates"],
-      ["unused_products", "Unused products"], ["blocked_cycles", "Blocked cycles"]]) {
+      ["unused_products", "Unused products"], ["ignored_seeds", "Starting resources outside graph"], ["blocked_cycles", "Blocked cycles"]]) {
       const items = audit[field] || []
       this.section(el, label, items.length)
       for (const item of items) {

@@ -31,16 +31,23 @@ class WorkbenchPreview
     raise Crucible::Invalid, "Stale source revision" unless revision == document.revision
     initial = resolve_seeds(document, seeds)
     case operation[:kind]
+    when "members"
+      updated = edit_members(document, operation, revision)
+    when "create"
+      updated = create_record(document, operation, revision)
+    when "property"
+      updated = edit_property(document, operation, revision)
+    when "delete"
+      key = resolve_key(document, operation[:id])
+      updated = document.edit(remove: [key], expected_revision: revision)
+      initial = initial.reject { |seed| seed == key }
     when "attribute"
       updated = edit_attribute(document, operation, revision)
     when "rename"
       key = resolve_key(document, operation[:id])
-      name = operation[:value]
-      unless name.is_a?(String) && /\A[a-z_][a-zA-Z0-9_]{0,63}\z/.match?(name)
-        raise Crucible::Invalid, "Use a lowercase identifier with letters, digits or underscores"
-      end
-      updated = document.rename(key, name.to_sym, expected_revision: revision)
-      initial = initial.map { |seed| seed == key ? [key.first, name.to_sym] : seed }
+      name = identifier(operation[:value])
+      updated = document.rename(key, name, expected_revision: revision)
+      initial = initial.map { |seed| seed == key ? [key.first, name] : seed }
     else
       raise Crucible::Invalid, "Unknown edit operation"
     end
@@ -73,6 +80,116 @@ class WorkbenchPreview
     values.map { |value| resolve_key(document, value) }.uniq
   end
 
+  def identifier(value)
+    unless value.is_a?(String) && /\A[a-z_][a-zA-Z0-9_]{0,63}\z/.match?(value)
+      raise Crucible::Invalid, "Use a lowercase identifier with letters, digits or underscores"
+    end
+    value.to_sym
+  end
+
+  def object!(value, allowed)
+    unless value.respond_to?(:keys) && (value.keys - allowed).empty?
+      raise Crucible::Invalid, "Unexpected or invalid edit fields"
+    end
+    value
+  end
+
+  def decode_value(input, descriptor)
+    type = @domain.resolve_type(descriptor.fetch(:type)).fetch(:base)
+    value = case type
+    when :integer
+      Integer(input, 10, exception: false) if input.is_a?(String) && input.bytesize <= 64
+    when :decimal
+      Float(input, exception: false) if input.is_a?(String) && input.bytesize <= 64
+    when :symbol then identifier(input)
+    when :string then input if input.is_a?(String) && input.bytesize <= 4096
+    when :boolean
+      if input == "true" || input == true
+        true
+      elsif input == "false" || input == false
+        false
+      end
+    end
+    unless @domain.check_value(value, descriptor)
+      raise Crucible::Invalid, "Invalid #{descriptor[:type]} value"
+    end
+    value
+  end
+
+  def decode_fields(input, descriptors)
+    object!(input, descriptors.keys.map(&:to_s))
+    descriptors.each_with_object({}) do |(name, descriptor), result|
+      if input.key?(name.to_s)
+        result[name] = decode_value(input[name.to_s], descriptor)
+      end
+    end
+  end
+
+  def edit_members(document, operation, revision)
+    key = resolve_key(document, operation[:id])
+    relationships = @domain.definition(key.first)[:relationships]
+    field = relationships.keys.find { |name| name.to_s == operation[:field] }
+    descriptor = relationships[field]
+    unless descriptor && descriptor[:many]
+      raise Crucible::Invalid, "Unknown collection relationship"
+    end
+    members = operation[:members]
+    unless members.is_a?(Array) && members.size <= MAX_RECORDS
+      raise Crucible::Invalid, "Expected a bounded member sequence"
+    end
+    entries = members.map do |member|
+      next member if member.is_a?(Integer)
+      object!(member, %w[insert token])
+      inserted = object!(member["insert"], %w[target attributes])
+      target = resolve_key(document, inserted["target"])
+      unless Array(descriptor[:target]).include?(target.first)
+        raise Crucible::Invalid, "Incompatible relationship target"
+      end
+      target = descriptor[:target].is_a?(Array) ? target : target.last
+      attributes = descriptor.fetch(:attributes, {})
+      decoded = decode_fields(inserted["attributes"] || {}, attributes)
+      value = attributes.empty? ? target : {target: target, attributes: decoded}
+      result = {insert: value}
+      result[:token] = identifier(member["token"]) if member.key?("token")
+      result
+    end
+    document.replace_members(key, field, members: entries, expected_revision: revision)
+  end
+
+  def edit_property(document, operation, revision)
+    key = resolve_key(document, operation[:id])
+    properties = @domain.definition(key.first)[:properties]
+    field = properties.keys.find { |name| name.to_s == operation[:field] }
+    raise Crucible::Invalid, "Unknown editable property" unless field
+    value = decode_value(operation[:value], properties.fetch(field))
+    document.edit({[key, field] => value}, expected_revision: revision)
+  end
+
+  def create_record(document, operation, revision)
+    type = @domain.schema[:definitions].keys.find { |name| name.to_s == operation[:definition] }
+    raise Crucible::Invalid, "Unknown definition" unless type
+    definition = @domain.definition(type)
+    fields = decode_fields(operation[:fields], definition[:properties])
+    if definition[:relationships].values.any? { |descriptor| descriptor[:required] }
+      raise Crucible::Invalid, "This definition needs a required relationship; author it in source"
+    end
+    key = [type, identifier(operation[:value])]
+    raise Crucible::Invalid, "Record already exists" if document.workspace.records.key?(key)
+    document.edit(insert: {key => fields}, expected_revision: revision)
+  end
+
+  def creation_contract
+    @domain.schema[:definitions].map do |type, definition|
+      required_relationships = definition[:relationships].select { |_, descriptor| descriptor[:required] }.keys
+      properties = definition[:properties].map do |name, descriptor|
+        resolved = @domain.resolve_type(descriptor.fetch(:type))
+        {name: name, **resolved.merge(descriptor), required: descriptor.fetch(:required, true)}
+      end
+      {name: type, creatable: required_relationships.empty?, required_relationships: required_relationships,
+       properties: properties}
+    end
+  end
+
   def edit_attribute(document, operation, revision)
     graph = document.workspace.dependency_graph(:production)
     index = operation[:edge]
@@ -100,10 +217,13 @@ class WorkbenchPreview
   end
 
   def response(document, seeds)
+    if document.source.bytesize > MAX_SOURCE_BYTES || document.workspace.records.size > MAX_RECORDS
+      raise Crucible::Invalid, "Project exceeds workbench source or record limit"
+    end
     snapshot = @bench.snapshot(document, seeds: {materials: seeds}, catalog: true)
     # The chart gem independently validates renderer input.
     graph = snapshot[:views][:materials][:panels][:dependency_graph][:data]
-    {source: document.source, revision: document.revision, seeds: seeds, snapshot: snapshot,
+    {source: document.source, revision: document.revision, seeds: seeds, snapshot: snapshot, definitions: creation_contract,
      chart: Crucible::Charts.graph(:production, **graph)}
   end
 end

@@ -64,6 +64,22 @@ The catalog is bounded (200 records, 64 KiB source) in the initial adapter;
 large projects will need lazy inspector projection. Source and seed changes
 use HTTP and commit immediately on successful validation.
 
+The content browser includes all authored records, not just graph participants.
+Create a record from its schema-defined primitive properties, then attach
+relationships through the inspector. Definitions with required relationships
+must currently be created in the source editor. Existing properties can be
+edited using their declared primitive types. Deleting a record is rejected if
+any references remain; historical revisions retain the record.
+
+Many-valued relationship editors expose schema-approved target candidates,
+attribute descriptors, current members, compact tokens and editability mode
+from Source. Add, move and remove operations send a revision-local sequence
+of retained indices and explicit insertions. Compact edits preserve statement
+line trivia; canonical collection edits replace the literal and can reformat
+its contents. Ambiguous compact layouts are refused. Optional absent fields
+without a compact grammar remain source-only. The projection and audit are
+regenerated after every saved operation, and stale writes are rejected.
+
 The browser keeps the last saved revision and an editable draft. Save source
 commits a validated draft; invalid drafts remain unsaved and the last saved
 projection stays visible. Reload saved explicitly discards draft text and
@@ -92,8 +108,8 @@ revisions.
 
 ## Next
 
-Multiple lab contracts and grammar version migration, visual compact member
-editing, projects with multiple source files, Git-backed import/export,
+Multiple lab contracts and grammar version migration, mixed-field atomic
+structural transactions, projects with multiple source files, Git-backed import/export,
 authorization, and larger catalog scaling remain future work. The current
 renderer uses local SVG layout rather than D3. Carbn and Ruby WASM are
 optional future consumers, not prerequisites for normal Rails/Hotwire.
