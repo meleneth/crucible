@@ -50,7 +50,7 @@ output directory on each run.
 - Crucible core gem: browser- and Rails-independent semantic model, validation, editing and introspection.
 - Crucible Charts gem: reusable visualization DSL and versioned data-only intermediate representation for D3.
 - Ruby WASM and Carbn: intended client-side authoring and reactive projections.
-- Rails/Hotwire: persistence adapter, application shell and durable execution coordination.
+- Rails/Hotwire: persistence adapter, application shell and durable execution coordination. UI theme: [RetroUI Rails](backend/app/assets/tailwind/retro_ui/README.md), pinned vendored Tailwind tokens and widget recipes.
 - PostgreSQL: durable data. Redis: optional disposable caches, notifications and transient progress.
 - Native game runtimes: authoritative simulation, compilation and rendering.
 
