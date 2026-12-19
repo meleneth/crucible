@@ -7,6 +7,7 @@ PATH
   remote: ../gems/crucible
   specs:
     crucible (0.1.0)
+      prism (>= 1.7, < 3)
 
 GEM
   remote: https://rubygems.org/
