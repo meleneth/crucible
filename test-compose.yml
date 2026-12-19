@@ -1,0 +1,12 @@
+---
+name: crucible-test
+include:
+- path: "./compose/postgres.yml"
+  project_directory: "./"
+  env_file: "./test.env"
+- path: "./compose/redis.yml"
+  project_directory: "./"
+  env_file: "./test.env"
+- path: "./compose/backend.yml"
+  project_directory: "./"
+  env_file: "./test.env"

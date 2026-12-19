@@ -2,24 +2,48 @@
 
 A Ruby meta-DSL and semantic workbench compiler for game and other authored domains. Game-specific DSLs remain authoritative; Crucible describes their types, relationships, constraints, operations and observations. Human interfaces and machine clients consume the same semantic contracts.
 
-## Bootstrap
+## Development
 
-The checked-in [Mobilis definition](mobilis.rb) declares a full Rails backend, PostgreSQL, Redis and two local Ruby gems. Run it once using the current Mobilis core checkout from a disposable working directory, not from inside the Crucible checkout:
+The Rails backend, PostgreSQL, Redis and both local gems live in this checkout.
+Run the Docker Compose wrappers from the repository root. Rebuild the backend
+image after changing local gems.
+
+- `./dc_test` runs the test environment.
+- `./dc_dev` runs the development environment.
+- `./dc_prod` runs the production environment.
+
+For production, copy `production.env.example` to `production.env` and replace
+each password placeholder in both the password and its database URL.
+
+## Host ports
+
+Starting port: `11000`. Each generated host port is
+reserved in increments of ten. Internal container ports are unchanged.
+
+- test `POSTGRES_POSTGRES_PORT=11000`
+- test `BACKEND_WEB_PORT=11010`
+- development `POSTGRES_POSTGRES_PORT=11020`
+- development `BACKEND_WEB_PORT=11030`
+- production `POSTGRES_POSTGRES_PORT=11040`
+- production `BACKEND_WEB_PORT=11050`
+- production `POSTGRES_CACHE_POSTGRES_PORT=11060`
+- production `POSTGRES_CABLE_POSTGRES_PORT=11070`
+- production `POSTGRES_QUEUE_POSTGRES_PORT=11080`
+
+## Scaffold
+
+[generate_project.rb](generate_project.rb) defines the original scaffold.
+It was generated with Mobilis at `ccaa6a5`. To reproduce it with the installed
+Mobilis gem and Docker, run these commands from the repository root:
 
 ```sh
-# Set absolute paths to your two checkouts.
-export MOBILIS_HOME=/path/to/mobilis
-export CRUCIBLE_HOME=/path/to/crucible
-cd "$MOBILIS_HOME"
-bundle install
+script="$PWD/generate_project.rb"
 workdir="$(mktemp -d)"
-cd "$workdir"
-BUNDLE_GEMFILE="$MOBILIS_HOME/Gemfile" bundle exec ruby -I"$MOBILIS_HOME/lib" "$CRUCIBLE_HOME/mobilis.rb"
+(cd "$workdir" && ruby -I"$(gem env home)/gems/mobilis-0.0.core/lib" "$script")
 ```
 
-Mobilis materializes a generated tree and invokes Docker. Inspect its output before importing it into this repository. Do not regenerate over authored files: Mobilis generation can delete and recreate its output directory. Use the generated dc_dev, dc_test and dc_prod wrappers thereafter. Rebuild backend images after changing local gems.
-
-The scaffold definition uses documented Mobilis APIs but has not yet been executed or integration-tested. Verify the generated Hotwire installation and Redis environment wiring.
+Inspect `$workdir/generate` before importing changes. Mobilis recreates its
+output directory on each run.
 
 ## Architecture
 

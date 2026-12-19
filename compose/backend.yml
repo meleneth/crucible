@@ -1,0 +1,26 @@
+---
+services:
+  backend:
+    image: crucible/backend
+    ports:
+    - "${BACKEND_WEB_PORT}:80"
+    environment:
+    - DATABASE_URL=${POSTGRES_DATABASE_URL}
+    - RAILS_ENV=test
+    - RAILS_MAX_THREADS=5
+    - RAILS_MIN_THREADS=5
+    - REDIS_URL=${REDIS_REDIS_URL}
+    build:
+      context: "./"
+      dockerfile: "./backend/Dockerfile"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        restart: true
+      redis:
+        condition: service_healthy
+        restart: true
+    labels:
+      app.kubernetes.io/managed-by: mobilis
+      mobilis.io/project: crucible
+      mobilis.io/service: backend

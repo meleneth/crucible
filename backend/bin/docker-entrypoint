@@ -1,0 +1,16 @@
+#!/bin/bash -e
+
+# If running the rails server then create or migrate existing database.
+# Docker DNS and healthcheck state can lag briefly on Windows, so retry startup preparation.
+if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
+  for attempt in 1 2 3 4 5; do
+    ./bin/rails db:prepare && break
+    status=$?
+    if [ "$attempt" = "5" ]; then
+      exit "$status"
+    fi
+    sleep 2
+  done
+fi
+
+exec "${@}"

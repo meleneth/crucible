@@ -1,0 +1,24 @@
+---
+services:
+  postgres-cache:
+    image: postgres:19.0-trixie
+    ports:
+    - "${POSTGRES_CACHE_POSTGRES_PORT}:5432"
+    environment:
+    - POSTGRES_DB=${POSTGRES_CACHE_POSTGRES_DB}
+    - POSTGRES_PASSWORD=${POSTGRES_CACHE_POSTGRES_PASSWORD}
+    - POSTGRES_USER=${POSTGRES_CACHE_POSTGRES_USER}
+    volumes:
+    - "${POSTGRES_CACHE_POSTGRES_DATA}:/var/lib/postgresql"
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U ${POSTGRES_CACHE_POSTGRES_USER} -d ${POSTGRES_CACHE_POSTGRES_DB}
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    labels:
+      app.kubernetes.io/managed-by: mobilis
+      mobilis.io/project: crucible
+      mobilis.io/service: postgres-cache

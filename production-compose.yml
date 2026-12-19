@@ -1,0 +1,21 @@
+---
+name: crucible-production
+include:
+- path: "./compose/postgres.yml"
+  project_directory: "./"
+  env_file: "./production.env"
+- path: "./compose/redis.yml"
+  project_directory: "./"
+  env_file: "./production.env"
+- path: "./compose/backend.yml"
+  project_directory: "./"
+  env_file: "./production.env"
+- path: "./compose/postgres-cache.yml"
+  project_directory: "./"
+  env_file: "./production.env"
+- path: "./compose/postgres-cable.yml"
+  project_directory: "./"
+  env_file: "./production.env"
+- path: "./compose/postgres-queue.yml"
+  project_directory: "./"
+  env_file: "./production.env"

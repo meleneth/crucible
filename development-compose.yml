@@ -1,0 +1,12 @@
+---
+name: crucible-development
+include:
+- path: "./compose/postgres.yml"
+  project_directory: "./"
+  env_file: "./development.env"
+- path: "./compose/redis.yml"
+  project_directory: "./"
+  env_file: "./development.env"
+- path: "./compose/backend.yml"
+  project_directory: "./"
+  env_file: "./development.env"

@@ -1,0 +1,7 @@
+---
+services:
+  backend:
+    volumes:
+    - "../backend:/rails:cached"
+    tmpfs:
+    - "/rails/tmp/pids"

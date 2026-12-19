@@ -1,0 +1,58 @@
+---
+services:
+  postgres:
+    environment:
+    - POSTGRES_DB=${POSTGRES_POSTGRES_DB}
+    - POSTGRES_PASSWORD=${POSTGRES_POSTGRES_PASSWORD}
+    - POSTGRES_USER=${POSTGRES_POSTGRES_USER}
+    ports:
+    - "${POSTGRES_POSTGRES_PORT}:5432"
+  backend:
+    environment:
+    - CABLE_DATABASE_URL=${POSTGRES_CABLE_DATABASE_URL}
+    - CACHE_DATABASE_URL=${POSTGRES_CACHE_DATABASE_URL}
+    - DATABASE_URL=${POSTGRES_DATABASE_URL}
+    - QUEUE_DATABASE_URL=${POSTGRES_QUEUE_DATABASE_URL}
+    - RAILS_ENV=production
+    - RAILS_MAX_THREADS=5
+    - RAILS_MIN_THREADS=5
+    - REDIS_URL=${REDIS_REDIS_URL}
+    ports:
+    - "${BACKEND_WEB_PORT}:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        restart: true
+      redis:
+        condition: service_healthy
+        restart: true
+      postgres-cache:
+        condition: service_healthy
+        restart: true
+      postgres-cable:
+        condition: service_healthy
+        restart: true
+      postgres-queue:
+        condition: service_healthy
+        restart: true
+  postgres-cache:
+    environment:
+    - POSTGRES_DB=${POSTGRES_CACHE_POSTGRES_DB}
+    - POSTGRES_PASSWORD=${POSTGRES_CACHE_POSTGRES_PASSWORD}
+    - POSTGRES_USER=${POSTGRES_CACHE_POSTGRES_USER}
+    ports:
+    - "${POSTGRES_CACHE_POSTGRES_PORT}:5432"
+  postgres-cable:
+    environment:
+    - POSTGRES_DB=${POSTGRES_CABLE_POSTGRES_DB}
+    - POSTGRES_PASSWORD=${POSTGRES_CABLE_POSTGRES_PASSWORD}
+    - POSTGRES_USER=${POSTGRES_CABLE_POSTGRES_USER}
+    ports:
+    - "${POSTGRES_CABLE_POSTGRES_PORT}:5432"
+  postgres-queue:
+    environment:
+    - POSTGRES_DB=${POSTGRES_QUEUE_POSTGRES_DB}
+    - POSTGRES_PASSWORD=${POSTGRES_QUEUE_POSTGRES_PASSWORD}
+    - POSTGRES_USER=${POSTGRES_QUEUE_POSTGRES_USER}
+    ports:
+    - "${POSTGRES_QUEUE_POSTGRES_PORT}:5432"

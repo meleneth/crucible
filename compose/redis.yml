@@ -1,0 +1,16 @@
+---
+services:
+  redis:
+    image: redis:8.12.1-trixie
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - redis-cli ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    labels:
+      app.kubernetes.io/managed-by: mobilis
+      mobilis.io/project: crucible
+      mobilis.io/service: redis

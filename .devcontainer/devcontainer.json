@@ -1,0 +1,11 @@
+{
+  "name": "backend-development",
+  "initializeCommand": "docker compose --env-file development.env -f development-compose.yml -f development-overrides.yml config > .devcontainer/dc_dev.resolved.yml",
+  "dockerComposeFile": [
+    "dc_dev.resolved.yml",
+    "devcontainer-overrides.yml"
+  ],
+  "service": "backend",
+  "workspaceFolder": "/rails",
+  "shutdownAction": "stopCompose"
+}

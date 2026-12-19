@@ -1,0 +1,14 @@
+**
+!backend/
+!backend/**
+!gems/
+!gems/crucible/
+!gems/crucible/**
+!gems/crucible-charts/
+!gems/crucible-charts/**
+
+backend/config/*.key
+backend/config/credentials/*.key
+backend/tmp/*
+backend/log/*
+backend/.env*
