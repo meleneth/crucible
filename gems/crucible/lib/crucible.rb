@@ -228,3 +228,6 @@ module Crucible
     end
   end
 end
+
+require_relative "crucible/modifiers"
+require_relative "crucible/labs"
