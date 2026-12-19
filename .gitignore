@@ -1,2 +1,5 @@
 data
 /production.env
+/deploy/.terraform/
+/deploy/*.tfstate*
+/deploy/.deva-service/

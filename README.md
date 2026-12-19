@@ -57,3 +57,18 @@ output directory on each run.
 No OpenTelemetry stack or Kubernetes resources in the initial scaffold. No GitHub Actions; GitLab CI only.
 
 See [architecture](docs/architecture.md) and [chart DSL proposal](docs/charts.md). These are design contracts, not claims of implemented capabilities.
+
+## Local cluster
+
+Run `bin/deploy-devastation` from a clean commit to publish the Rails image to
+the local registry and deploy it to `kind-devastation`. The root and `/up`
+serve Rails health until an application homepage exists. The script checks
+`crucible.deva.station` over HTTPS when the edge certificate is installed.
+
+The host needs Devastation DNS and Istio registration at `172.30.42.106`,
+Docker, kubectl, Terraform and the sibling `../cluster-ops` checkout (override
+with `CLUSTER_OPS`). The script uses its pinned deva-service module with
+separate local state in `deploy/terraform.tfstate`. Preserve that state.
+The `crucible` namespace retains the `postgres` PVC and `crucible-runtime`
+Secret across deploys. Redis is disposable. Rails prepares the primary,
+queue, cache and cable databases on startup.

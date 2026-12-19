@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "Commit your changes before deploying Crucible." >&2
+  exit 1
+fi
+
+context=kind-devastation
+host=crucible.deva.station
+revision=$(git rev-parse HEAD)
+image="registry.deva.station/meleneth/crucible:$revision"
+ops=${CLUSTER_OPS:-../cluster-ops}
+module_revision=c24b76377a5f07c349356648c041d272420db25c
+k=(kubectl --kubeconfig "$HOME/.kube/config" --context "$context")
+app=("${k[@]}" -n crucible)
+"${k[@]}" get nodes >/dev/null
+
+# Use the committed service module without touching cluster-ops' shared state.
+mkdir -p deploy/.deva-service
+git -C "$ops" archive "$module_revision:terraform/modules/deva-service" |
+  tar -x -C deploy/.deva-service
+plugins="$ops/terraform/.terraform/providers"
+init=()
+if [[ -d "$plugins" ]]; then
+  init+=("-plugin-dir=$(realpath "$plugins")")
+fi
+terraform -chdir=deploy init -input=false -lockfile=readonly "${init[@]}"
+terraform -chdir=deploy validate
+
+docker build -f backend/Dockerfile -t "$image" .
+docker push "$image"
+
+"${k[@]}" create namespace crucible --dry-run=client -o yaml | "${k[@]}" apply -f -
+if [[ -z "$("${app[@]}" get secret crucible-runtime --ignore-not-found -o name)" ]]; then
+  if [[ -n "$("${app[@]}" get pvc postgres --ignore-not-found -o name)" ]]; then
+    echo "Restore crucible-runtime before using the existing PostgreSQL volume." >&2
+    exit 1
+  fi
+  password=$(openssl rand -hex 32)
+  secret=$(openssl rand -hex 64)
+  {
+    echo "BACKEND_DATABASE_PASSWORD=$password"
+    echo "SECRET_KEY_BASE=$secret"
+  } | "${app[@]}" create secret generic crucible-runtime --from-env-file=/dev/stdin
+fi
+"${app[@]}" apply -f deploy/data.yaml
+for service in postgres redis; do
+  "${app[@]}" rollout status deployment/"$service" --timeout=180s
+done
+
+terraform -chdir=deploy apply -input=false -auto-approve -var="image=$image"
+"${app[@]}" rollout status deployment/crucible --timeout=180s
+scheme=http
+if [[ -n "$("${k[@]}" -n istio-system get secret crucible-tls --ignore-not-found -o name)" ]]; then
+  scheme=https
+fi
+curl -fsS --max-time 10 --retry 10 --retry-all-errors --retry-delay 2 "$scheme://$host/up" >/dev/null
+echo "Deployed $revision to $scheme://$host/"
