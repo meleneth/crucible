@@ -25,11 +25,12 @@ module "crucible" {
   host              = "crucible.deva.station"
   image             = var.image
   replicas          = 1
-  container_port    = 80
+  container_port    = 8080
   health_check_path = "/up"
 
   env = {
     RAILS_ENV           = "production"
+    HTTP_PORT           = "8080"
     PGHOST              = "postgres"
     REDIS_URL           = "redis://redis:6379/0"
     SOLID_QUEUE_IN_PUMA = "true"
