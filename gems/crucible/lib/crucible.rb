@@ -68,7 +68,7 @@ module Crucible
       field(name, :properties, {type: type.to_sym, **metadata})
     end
 
-    def relationship(name, target:, many: false, required: true, kind: :reference)
+    def relationship(name, target:, many: false, required: true, kind: :reference, attributes: {})
       unless %i[reference membership containment connection].include?(kind)
         raise Invalid, "Unknown relationship kind #{kind}"
       end
@@ -76,7 +76,11 @@ module Crucible
       if targets.is_a?(Array) && (targets.empty? || targets.uniq != targets)
         raise Invalid, "Expected distinct target definitions"
       end
-      field(name, :relationships, {target: targets, many: many, required: required, kind: kind})
+      fields = attributes.to_h do |key, descriptor|
+        spec = descriptor.is_a?(Hash) ? descriptor : {type: descriptor}
+        [key.to_sym, spec.merge(type: spec.fetch(:type).to_sym)]
+      end
+      field(name, :relationships, {target: targets, many: many, required: required, kind: kind, attributes: fields})
     end
 
     def operation(name, inputs: {}, outputs: {})
@@ -110,6 +114,7 @@ module Crucible
       definitions.each_value do |definition|
         definition[:properties].each_value { |p| resolve_type(p.fetch(:type)) }
         definition[:relationships].each_value do |r|
+          r.fetch(:attributes, {}).each_value { |descriptor| resolve_type(descriptor.fetch(:type)) }
           Array(r[:target]).each do |target|
             raise Invalid, "Unknown target #{target}" unless definitions.key?(target)
           end
@@ -173,6 +178,10 @@ module Crucible
 
     # Monomorphic fields retain symbol IDs; polymorphic fields use [type, id].
     def targets_for(value, relationship)
+      entries_for(value, relationship).map { |entry| entry[:target] }
+    end
+
+    def entries_for(value, relationship)
       return [] if value.nil?
       entries = relationship[:many] ? value : [value]
       unless entries.is_a?(Array)
@@ -180,7 +189,26 @@ module Crucible
       end
       target = relationship[:target]
       entries.map do |entry|
-        if target.is_a?(Array)
+        attributes = relationship.fetch(:attributes, {})
+        values = {}
+        unless attributes.empty?
+          unless entry.is_a?(Hash) && (entry.keys - %i[target attributes]).empty? && entry.key?(:target)
+            raise Invalid, "Expected attributed reference"
+          end
+          values = entry.fetch(:attributes, {})
+          unless values.is_a?(Hash) && (values.keys - attributes.keys).empty?
+            raise Invalid, "Unknown edge attributes"
+          end
+          attributes.each do |name, descriptor|
+            if values.key?(name)
+              raise Invalid, "Invalid edge attribute #{name}" unless domain.check_value(values[name], descriptor)
+            elsif descriptor.fetch(:required, true)
+              raise Invalid, "Missing edge attribute #{name}"
+            end
+          end
+          entry = entry[:target]
+        end
+        identity = if target.is_a?(Array)
           unless entry.is_a?(Array) && entry.size == 2 &&
                  target.include?(entry.first) && entry.last.is_a?(Symbol)
             raise Invalid, "Expected a typed reference"
@@ -190,6 +218,7 @@ module Crucible
           raise Invalid, "Expected a reference identity" unless entry.is_a?(Symbol)
           [target, entry]
         end
+        {target: identity, attributes: values}
       end
     end
 
@@ -197,8 +226,8 @@ module Crucible
       record = records.fetch(key) { raise Invalid, "Unknown record #{key.inspect}" }
       domain.definition(key.first)[:relationships].flat_map do |name, relationship|
         next [] if kind && relationship[:kind] != kind
-        targets_for(record[name], relationship).map do |target|
-          {source: key, field: name, kind: relationship[:kind], target: target}
+        entries_for(record[name], relationship).map do |entry|
+          {source: key, field: name, kind: relationship[:kind], **entry}
         end
       end
     end
@@ -300,3 +329,4 @@ end
 
 require_relative "crucible/modifiers"
 require_relative "crucible/labs"
+require_relative "crucible/weighted_pool"
