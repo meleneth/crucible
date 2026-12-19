@@ -191,6 +191,22 @@ module Crucible
       end
     end
 
+    def self.rovlem_progression_workbench(domain)
+      affordances = Affordances.new
+        .register(:quantity_editor, semantic: :ingredient, provides: %i[inspect edit])
+        .register(:dependency_inspector, semantic: :consumes, provides: %i[inspect navigate])
+        .register(:reference_editor, semantic: :reference, provides: %i[inspect edit])
+      Crucible.workbench(:rovlem_progression, domain: domain, affordances: affordances) do
+        view :materials, projection: :production do
+          dependency_graph
+          content_inspector
+          coverage_matrix
+          audit_panel
+          synchronize_selection
+        end
+      end
+    end
+
     def self.rovlem_compact_source
       <<~RUBY
         item :ore do

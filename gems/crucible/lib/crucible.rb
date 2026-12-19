@@ -374,6 +374,12 @@ module Crucible
       self
     end
 
+    def describe(domain, descriptor)
+      Crucible.freeze_tree(resolve(domain, descriptor).map do |name|
+        {name: name, **@entries.fetch(name)}
+      end)
+    end
+
     def resolve(domain, descriptor)
       semantics = if descriptor.key?(:type)
         semantic = descriptor.fetch(:type)
@@ -390,6 +396,7 @@ end
 
 require_relative "crucible/dependency_graph"
 require_relative "crucible/language"
+require_relative "crucible/workbench"
 require_relative "crucible/modifiers"
 require_relative "crucible/labs"
 require_relative "crucible/weighted_pool"

@@ -1,0 +1,131 @@
+# frozen_string_literal: true
+
+module Crucible
+  # Trusted presentation contracts over existing semantic projections. The
+  # compiler does not own selection state, project records, or source edits.
+  def self.workbench(name, domain:, affordances: nil, &block)
+    builder = WorkbenchBuilder.new(name, domain, affordances)
+    builder.instance_eval(&block)
+    builder.compile
+  end
+
+  class WorkbenchBuilder
+    def initialize(name, domain, affordances)
+      @name = name.to_sym
+      @domain = domain
+      @affordances = affordances
+      @views = {}
+    end
+
+    def view(name, projection:, &block)
+      name = name.to_sym
+      raise Invalid, "Duplicate workbench view #{name}" if @views.key?(name)
+      @domain.dependency_view(projection)
+      builder = WorkbenchViewBuilder.new(projection)
+      builder.instance_eval(&block)
+      @views[name] = builder.compile
+    end
+
+    def compile
+      raise Invalid, "Workbench needs a view" if @views.empty?
+      contracts = @domain.schema[:definitions].to_h do |type, definition|
+        fields = definition[:properties].merge(definition[:relationships])
+        [type, fields.to_h { |name, descriptor| [name, @affordances ? @affordances.describe(@domain, descriptor) : []] }]
+      end
+      Workbench.new(@domain, {version: 1, name: @name, views: @views, affordances: contracts})
+    end
+  end
+
+  class WorkbenchViewBuilder
+    PANEL_KINDS = %i[dependency_graph content_inspector coverage_matrix audit_panel].freeze
+
+    def initialize(projection)
+      @projection = projection.to_sym
+      @panels = {}
+      @shared = false
+    end
+
+    PANEL_KINDS.each do |kind|
+      define_method(kind) do |name = kind|
+        name = name.to_sym
+        raise Invalid, "Duplicate workbench panel #{name}" if @panels.key?(name)
+        @panels[name] = {kind: kind}
+      end
+    end
+
+    def synchronize_selection
+      @shared = true
+    end
+
+    def compile
+      raise Invalid, "Workbench view needs panels" if @panels.empty?
+      if @shared && @panels.size < 2
+        raise Invalid, "Shared selection needs multiple panels"
+      end
+      Crucible.freeze_tree({projection: @projection, panels: @panels, shared_selection: @shared})
+    end
+  end
+
+  class Workbench
+    attr_reader :domain, :schema
+
+    def initialize(domain, schema)
+      @domain = domain
+      @schema = Crucible.freeze_tree(schema)
+      freeze
+    end
+
+    # Project the same immutable Source revision into linked view data. The
+    # caller owns transient selections/seeds and can recompute without edits.
+    def snapshot(source, selections: {}, seeds: {})
+      unless source.domain.equal?(domain)
+        raise Invalid, "Workbench belongs to another domain"
+      end
+      view_names = schema.fetch(:views).keys
+      unless selections.is_a?(Hash) && seeds.is_a?(Hash) &&
+             (selections.keys - view_names).empty? && (seeds.keys - view_names).empty?
+        raise Invalid, "Unknown workbench view state"
+      end
+
+      views = schema.fetch(:views).to_h do |name, definition|
+        graph = source.workspace.dependency_graph(definition[:projection])
+        initial = seeds.fetch(name, [])
+        selected = selections[name]
+        if selected && !graph.nodes.include?(selected)
+          raise Invalid, "Unknown selected node #{selected.inspect}"
+        end
+        report = graph.report(seeds: initial)
+        panels = definition[:panels].to_h do |id, panel|
+          kind = panel.fetch(:kind)
+          data = case kind
+          when :dependency_graph then report[:graph]
+          when :coverage_matrix then {rows: report[:coverage]}
+          when :audit_panel then report[:audit]
+          when :content_inspector then inspect_record(graph, selected, report[:audit])
+          end
+          state = {kind: kind, data: data}
+          if definition[:shared_selection] || kind == :content_inspector
+            state[:selected] = selected
+          end
+          state[:selection_key] = name if definition[:shared_selection]
+          [id, state]
+        end
+        [name, {projection: definition[:projection], selected: selected,
+                shared_selection: definition[:shared_selection], panels: panels}]
+      end
+      Crucible.freeze_tree({version: schema[:version], name: schema[:name], revision: source.revision, views: views})
+    end
+
+    private
+
+    def inspect_record(graph, key, audit)
+      return {record: nil} unless key
+      {record: {id: key, fields: graph.workspace.records.fetch(key),
+                definition: domain.definition(key.first), affordances: schema[:affordances].fetch(key.first)},
+       incoming: graph.incoming(key), outgoing: graph.outgoing(key),
+       upstream: graph.upstream(key), downstream: graph.downstream(key),
+       peers: graph.peers(key), unconnected_peers: graph.unconnected_peers(key),
+       reachable: audit[:reachable].include?(key)}
+    end
+  end
+end

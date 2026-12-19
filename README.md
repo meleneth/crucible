@@ -56,6 +56,8 @@ output directory on each run.
 
 No OpenTelemetry stack or Kubernetes resources in the initial scaffold. No GitHub Actions; GitLab CI only.
 
+See [workbench contracts](docs/workbench.md) for linked presentation projections and structural compact-member edits.
+
 See [language layers](docs/language-layers.md) for reusable vocabulary, independent grammar and projection composition.
 
 See [dependency projections](docs/dependencies.md) for the implemented progression graph and audit contracts.

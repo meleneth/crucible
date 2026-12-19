@@ -17,6 +17,7 @@ module Crucible
       @ranges = {}
       @declarations = {}
       @identities = {}
+      @field_statements = {}
       parsed = Prism.parse(@source)
       raise Invalid, parsed.errors.map(&:message).join("; ") unless parsed.success?
       records = {}
@@ -47,6 +48,9 @@ module Crucible
             raise Invalid, "Unknown field #{name}"
           end
           values = arguments(field)
+          statement = {token: field.name, range: [field.location.start_offset, field.location.end_offset],
+                       compact: mapping && mapping[:kind] == :entry}
+          (@field_statements[[key, name]] ||= []) << statement
           if mapping && mapping[:kind] == :entry
             if field_modes[name] == :literal || !field.block.nil? || values.size != mapping[:paths].size
               raise Invalid, "Invalid or mixed compact field #{name}"
@@ -83,6 +87,7 @@ module Crucible
       @ranges = Crucible.freeze_tree(@ranges)
       @declarations = Crucible.freeze_tree(@declarations)
       @identities = Crucible.freeze_tree(@identities)
+      @field_statements = Crucible.freeze_tree(@field_statements)
       freeze
     end
 
@@ -108,6 +113,69 @@ module Crucible
         text = insert.map { |key, fields| encode_declaration(key, fields) }.join("\n")
         prefix = source.empty? || source.end_with?("\n") ? "" : "\n"
         patches << [source.bytesize, source.bytesize, prefix + text]
+      end
+      apply_patches(patches)
+    end
+
+    # Replace the order of compact calls with a sequence of revision-local
+    # existing member indices and explicit {insert: value, token: optional}
+    # entries. Omitted indices are deleted. Comments on a member's line move
+    # with that member; standalone comments and unrelated statements do not.
+    def edit_members(key, field, members:, expected_revision: revision)
+      raise Invalid, "Stale source revision" unless expected_revision == revision
+      raise Invalid, "Expected member sequence" unless members.is_a?(Array)
+      relationship = domain.definition(key.first)[:relationships].fetch(field) { raise Invalid, "Unknown relationship" }
+      raise Invalid, "Expected many relationship" unless relationship[:many]
+      record = workspace.records.fetch(key) { raise Invalid, "Unknown record" }
+      tokens = grammar&.declarations&.fetch(key.first, {})&.select do |_, mapping|
+        mapping[:kind] == :entry && mapping[:field] == field
+      end
+      raise Invalid, "No compact member grammar" if !tokens || tokens.empty?
+
+      statements = @field_statements.fetch([key, field], [])
+      compact = statements.all? { |statement| statement[:compact] }
+      if !compact && record[field] != []
+        raise Invalid, "Use a literal edit for a nonempty canonical collection"
+      end
+      return self if !compact && members.empty?
+      slots = statements.map { |statement| statement_line(*statement[:range]) }
+      originals = compact ? slots : []
+      template = slots.first || declaration_insertion_line(key)
+      used = {}
+      replacement_lines = members.map do |member|
+        if member.is_a?(Integer)
+          unless member >= 0 && member < originals.size && !used[member]
+            raise Invalid, "Missing or repeated member index #{member}"
+          end
+          used[member] = true
+          originals[member][:text]
+        elsif member.is_a?(Hash) && member.key?(:insert) && (member.keys - %i[insert token]).empty?
+          token = member[:token] || (tokens.keys.first if tokens.size == 1)
+          mapping = tokens.fetch(token) { raise Invalid, "Select an unambiguous compact entry token" }
+          args = compact_arguments(member[:insert], relationship, mapping)
+          "#{template[:indent]}#{token} #{args.map { |arg| encode(arg) }.join(', ')}#{template[:newline]}"
+        else
+          raise Invalid, "Expected existing member index or insertion"
+        end
+      end
+      replacement_lines.map!(&:b)
+      # Preserve explicit empty collection semantics, including required and
+      # any-of fields. The canonical grammar is always available.
+      if replacement_lines.empty?
+        replacement_lines << "#{template[:indent]}#{method_name(field)} []#{template[:newline]}".b
+      end
+
+      patches = if slots.empty?
+        [[template[:first], template[:last], replacement_lines.join]]
+      else
+        slots.each_with_index.map do |slot, index|
+          replacement = if index == slots.size - 1
+            replacement_lines.drop(index).join
+          else
+            replacement_lines[index] || ""
+          end
+          [slot[:first], slot[:last], replacement]
+        end
       end
       apply_patches(patches)
     end
@@ -169,6 +237,57 @@ module Crucible
     end
 
     private
+
+    # Whole-line ownership is intentionally conservative. Semicolon-separated
+    # statements, inline declaration bodies, and other shared trivia fail safe.
+    def statement_line(first, last)
+      bytes = source.b
+      beginning = first.zero? ? 0 : (bytes.rindex("\n", first - 1) || -1) + 1
+      newline_at = bytes.index("\n", last)
+      ending = newline_at ? newline_at + 1 : bytes.bytesize
+      indent = bytes.byteslice(beginning...first)
+      suffix = bytes.byteslice(last...(newline_at || ending))
+      unless indent.match?(/\A[ \t]*\z/) && suffix.match?(/\A[ \t]*(?:#[^\r\n]*)?\r?\z/)
+        raise Invalid, "Compact structural edits require standalone statement lines"
+      end
+      raise Invalid, "Expected newline after member statement" unless newline_at
+      text = bytes.byteslice(beginning...ending)
+      {first: beginning, last: ending, text: text, indent: indent,
+       newline: text.end_with?("\r\n") ? "\r\n" : "\n"}
+    end
+
+    def declaration_insertion_line(key)
+      first, last = declaration_range(key)
+      bytes = source.b
+      unless bytes.byteslice(last - 3, 3) == "end"
+        raise Invalid, "Compact insertion requires a multiline do/end declaration"
+      end
+      closing = last - 3
+      beginning = closing.zero? ? 0 : (bytes.rindex("\n", closing - 1) || -1) + 1
+      indent = bytes.byteslice(beginning...closing)
+      unless beginning > first && indent.match?(/\A[ \t]*\z/)
+        raise Invalid, "Expected standalone declaration closing line"
+      end
+      # Prefer existing field indentation and newline convention.
+      statement = @field_statements.find { |(record_key, _), _| record_key == key }&.last&.first
+      style = statement && statement_line(*statement[:range])
+      {first: beginning, last: beginning, indent: style ? style[:indent] : indent + "  ",
+       newline: style ? style[:newline] : (bytes.include?("\r\n") ? "\r\n" : "\n")}
+    end
+
+    def compact_arguments(value, relationship, mapping)
+      workspace.entries_for([value], relationship)
+      if mapping[:attributed]
+        attributes = value.fetch(:attributes, {})
+        represented = mapping[:paths].filter_map { |path| path.last if path.first == :attributes }
+        unless attributes.keys.sort == represented.sort
+          raise Invalid, "Compact token cannot express the supplied attributes"
+        end
+      end
+      mapping[:paths].map do |path|
+        path.empty? ? value : value.dig(*path)
+      end
+    end
 
     def index_literal(node, address)
       @ranges[address] = [node.location.start_offset, node.location.end_offset]

@@ -105,9 +105,9 @@ argument bytes under their semantic paths. The dependency graph still
 emits revision-local member addresses; edit a target or attribute literal
 or rename a record exactly as for canonical source. Source preserves the
 grammar when reparsing after edits. It validates the entire candidate.
-Whole compact collection replacement, compact member insertion/deletion and
-reordering are deliberately rejected/not supported until the source
-transaction layer can own the corresponding call spans and trivia. Existing
+Whole compact collection literal replacement remains deliberately rejected.
+Use Source#edit_members for structural compact member operations. It owns
+standalone statement lines with explicit trivia rules. Existing
 declaration insertion emits canonical spelling, which this grammar accepts.
 Grammar adapters for nested requirement blocks or arbitrary existing game
 DSLs are not implemented.
@@ -117,8 +117,8 @@ DSLs are not implemented.
 The existing registry now resolves relationship affordances against named
 concept, dependency role and relationship kind, in addition to property
 semantic type/base. Authors need not embed presentation properties or editor
-choices in their game source. The registry is not a browser UI or workbench
-presentation compiler.
+choices in their game source. The registry is not a browser UI. The independent workbench compiler resolves
+its field affordance contracts at compile time.
 
 ## Proving fixture
 
@@ -134,7 +134,6 @@ The synthetic compact fixture exercises aliases, repeated input/output calls,
 AND/OR capability groups, source-aware edits, reference renames and identical
 graph projection from canonical and compact spelling.
 
-Future boundary: independently declarative presentation DSL, workbench
-composition, grammar-driven affordances, nested boolean expressions, and
-structural AST edits across compact calls. These should lower into existing
-semantic and transaction machinery rather than duplicate it.
+See [Workbench contracts](workbench.md) for the presentation DSL and structural
+compact source transactions. Nested boolean expressions, grammar-driven
+widget implementations and interactive browser rendering remain future work.
