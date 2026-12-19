@@ -56,6 +56,8 @@ output directory on each run.
 
 No OpenTelemetry stack or Kubernetes resources in the initial scaffold. No GitHub Actions; GitLab CI only.
 
+See [dependency projections](docs/dependencies.md) for the implemented progression graph and audit contracts.
+
 See [architecture](docs/architecture.md) and [chart DSL proposal](docs/charts.md). These are design contracts, not claims of implemented capabilities.
 
 ## Local cluster

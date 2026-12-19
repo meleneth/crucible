@@ -59,6 +59,12 @@ module Crucible
       freeze
     end
 
+    # Clients retain this revision alongside projected edge addresses, then
+    # submit ordinary Source#edit transactions. Nothing here writes source.
+    def dependency_report(name, seeds: [])
+      Crucible.freeze_tree(workspace.dependency_graph(name).report(seeds: seeds).merge(revision: revision))
+    end
+
     # Atomic multi-field source replacement. All offsets refer to this revision.
     # Addresses may include array indices and hash keys within existing literals.
     def edit(changes = {}, insert: {}, remove: [], expected_revision: revision)

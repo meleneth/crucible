@@ -4,12 +4,13 @@ module Crucible
   # Lab templates are declarative domain contracts plus independent reference
   # calculations, not claims about the current native game implementation.
   module Labs
-    def self.names = %i[fairlanes rovlem].freeze
+    def self.names = %i[fairlanes rovlem rovlem_progression].freeze
 
     def self.fetch(name)
       case name.to_sym
       when :fairlanes then fairlanes
       when :rovlem then rovlem
+      when :rovlem_progression then rovlem_progression
       else raise Invalid, "Unknown lab #{name}"
       end
     end
@@ -90,6 +91,128 @@ module Crucible
           property :yield_bonus, :decimal
         end
       end
+    end
+
+    # Companion design fixture, deliberately separate from the existing Rovlem
+    # action contract. These are authored examples, not imported game content.
+    def self.rovlem_progression
+      Crucible.domain(:rovlem_progression) do
+        semantic_type :positive_count, base: :integer, minimum: 1
+        definition :item do
+          property :display, :string
+          property :category, :symbol
+          property :tier, :positive_count
+        end
+        definition :milestone do
+          property :display, :string
+        end
+        definition :action do
+          property :display, :string
+          relationship :inputs, target: :item, many: true, required: false,
+            semantic: :consumes, attributes: {quantity: :positive_count}
+          relationship :requirements, target: :milestone, many: true, required: false,
+            semantic: :requires
+          relationship :alternatives, target: :milestone, many: true, required: false,
+            semantic: :capability, match: :any
+          relationship :outputs, target: :item, many: true, required: false,
+            semantic: :produces, attributes: {quantity: :positive_count}
+          relationship :unlocks, target: :milestone, many: true, required: false,
+            semantic: :unlocks
+        end
+        dependency_view :production, processes: :action, focus: :item,
+          adjacent_by: %i[category tier]
+      end
+    end
+
+    # A canonical source fixture deliberately includes an unused product, an
+    # isolated peer, a missing producer and an unseeded circular progression.
+    def self.rovlem_progression_source
+      <<~RUBY
+        item :ore do
+          display "Iron ore"
+          category :ore
+          tier 2
+        end
+        item :coal do
+          display "Coal"
+          category :fuel
+          tier 1
+        end
+        item :iron do
+          display "Iron bars"
+          category :bar
+          tier 2
+        end
+        item :tin do
+          display "Tin bars"
+          category :bar
+          tier 2
+        end
+        item :axe do
+          display "Iron axe"
+          category :tool
+          tier 2
+        end
+        item :oil do
+          display "Machine oil"
+          category :fuel
+          tier 2
+        end
+        item :machine do
+          display "Machine"
+          category :machine
+          tier 2
+        end
+        item :gear do
+          display "Machine gear"
+          category :component
+          tier 2
+        end
+        item :slag do
+          display "Slag"
+          category :byproduct
+          tier 2
+        end
+        milestone :smithing_20 do
+          display "Smithing 20"
+        end
+        milestone :furnace do
+          display "Furnace"
+        end
+        milestone :forge do
+          display "Forge"
+        end
+        action :mine do
+          display "Mine iron"
+          outputs [{target: :ore, attributes: {quantity: 1}}]
+        end
+        action :gather_coal do
+          display "Gather coal"
+          outputs [{target: :coal, attributes: {quantity: 1}}]
+        end
+        action :smelt do
+          display "Smelt iron"
+          inputs [{target: :ore, attributes: {quantity: 2}}, {target: :coal, attributes: {quantity: 1}}]
+          requirements [:smithing_20]
+          alternatives [:furnace, :forge]
+          outputs [{target: :iron, attributes: {quantity: 1}}, {target: :slag, attributes: {quantity: 1}}]
+        end
+        action :craft_axe do
+          display "Craft axe"
+          inputs [{target: :iron, attributes: {quantity: 3}}]
+          outputs [{target: :axe, attributes: {quantity: 1}}]
+        end
+        action :build_machine do
+          display "Build machine"
+          inputs [{target: :gear, attributes: {quantity: 1}}, {target: :oil, attributes: {quantity: 1}}]
+          outputs [{target: :machine, attributes: {quantity: 1}}]
+        end
+        action :make_gear do
+          display "Make gear"
+          inputs [{target: :machine, attributes: {quantity: 1}}]
+          outputs [{target: :gear, attributes: {quantity: 1}}]
+        end
+      RUBY
     end
 
     # Illustrative policy, not the actual Fairlanes C++ stacking implementation.

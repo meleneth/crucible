@@ -32,6 +32,7 @@ module Crucible
       @name = name.to_sym
       @definitions = {}
       @types = {}
+      @dependency_views = {}
     end
 
     def semantic_type(name, base:, **metadata)
@@ -44,8 +45,17 @@ module Crucible
       insert(@definitions, name, builder.data)
     end
 
+    def dependency_view(name, processes:, focus:, roles: DependencyGraph::ROLES, adjacent_by: [])
+      insert(@dependency_views, name, {
+        processes: Array(processes).map(&:to_sym),
+        focus: Array(focus).map(&:to_sym),
+        roles: Array(roles).map(&:to_sym),
+        adjacent_by: Array(adjacent_by).map(&:to_sym)
+      })
+    end
+
     def compile
-      Domain.new(name: @name, types: @types, definitions: @definitions)
+      Domain.new(name: @name, types: @types, definitions: @definitions, dependency_views: @dependency_views)
     end
 
     private
@@ -68,7 +78,8 @@ module Crucible
       field(name, :properties, {type: type.to_sym, **metadata})
     end
 
-    def relationship(name, target:, many: false, required: true, kind: :reference, attributes: {})
+    def relationship(name, target:, many: false, required: true, kind: :reference, attributes: {},
+                     semantic: nil, match: :all)
       unless %i[reference membership containment connection].include?(kind)
         raise Invalid, "Unknown relationship kind #{kind}"
       end
@@ -80,7 +91,17 @@ module Crucible
         spec = descriptor.is_a?(Hash) ? descriptor : {type: descriptor}
         [key.to_sym, spec.merge(type: spec.fetch(:type).to_sym)]
       end
-      field(name, :relationships, {target: targets, many: many, required: required, kind: kind, attributes: fields})
+      spec = {target: targets, many: many, required: required, kind: kind, attributes: fields}
+      if semantic
+        raise Invalid, "Unknown dependency role #{semantic}" unless DependencyGraph::ROLES.include?(semantic)
+        unless match == :all || (match == :any && many && DependencyGraph::INPUT_ROLES.include?(semantic))
+          raise Invalid, "Invalid dependency match #{match}"
+        end
+        spec.merge!(semantic: semantic, match: match)
+      elsif match != :all
+        raise Invalid, "Dependency match needs a semantic role"
+      end
+      field(name, :relationships, spec)
     end
 
     def operation(name, inputs: {}, outputs: {})
@@ -108,8 +129,10 @@ module Crucible
     BUILTINS = %i[integer decimal string boolean symbol].freeze
     attr_reader :schema
 
-    def initialize(name:, types:, definitions:)
-      @schema = Crucible.freeze_tree({version: 1, name: name, types: types, definitions: definitions})
+    def initialize(name:, types:, definitions:, dependency_views: {})
+      spec = {version: 1, name: name, types: types, definitions: definitions}
+      spec[:dependency_views] = dependency_views unless dependency_views.empty?
+      @schema = Crucible.freeze_tree(spec)
       types.each_key { |name| resolve_type(name) }
       definitions.each_value do |definition|
         definition[:properties].each_value { |p| resolve_type(p.fetch(:type)) }
@@ -123,7 +146,12 @@ module Crucible
           %i[inputs outputs].each { |direction| op.fetch(direction).each_value { |type| resolve_type(type) } }
         end
       end
+      dependency_views.each_value { |view| DependencyGraph.validate_view!(self, view) }
       freeze
+    end
+
+    def dependency_view(name)
+      schema.fetch(:dependency_views, {}).fetch(name.to_sym) { raise Invalid, "Unknown dependency view #{name}" }
     end
 
     def resolve_type(name, seen = [])
@@ -240,6 +268,10 @@ module Crucible
       end
     end
 
+    def dependency_graph(name)
+      DependencyGraph.new(self, domain.dependency_view(name))
+    end
+
     # Directed traversal, stable in declaration/member order; never includes root.
     def reachable_from(key, kind:)
       records.fetch(key) { raise Invalid, "Unknown record #{key.inspect}" }
@@ -327,6 +359,7 @@ module Crucible
   end
 end
 
+require_relative "crucible/dependency_graph"
 require_relative "crucible/modifiers"
 require_relative "crucible/labs"
 require_relative "crucible/weighted_pool"
