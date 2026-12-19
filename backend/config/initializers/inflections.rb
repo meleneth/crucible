@@ -14,3 +14,6 @@
 # ActiveSupport::Inflector.inflections(:en) do |inflect|
 #   inflect.acronym "RESTful"
 # end
+
+# Match the component namespace when Zeitwerk eager loads the engine.
+Rails.autoloaders.main.inflector.inflect("retro_ui" => "RetroUI")
