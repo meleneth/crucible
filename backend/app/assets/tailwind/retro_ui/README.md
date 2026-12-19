@@ -1,10 +1,16 @@
-# Vendored RetroUI Rails theme subset
+# RetroUI Rails integration
 
-Upstream: https://github.com/meleneth/retroui-rails/tree/d9ab51ba6ed8a38333f12e498a2566dc45e860b4
+The Rails application uses the actual `retroui-rails` ViewComponents, pinned in
+the Gemfile and lockfile. The Tailwind build and watch tasks generate
+`generated.css` from the installed gem's theme and scan its component directory
+for utility classes. There is no vendored widget implementation or independent
+palette.
 
-- theme.css is copied unchanged from app/assets/stylesheets/retro_ui/rails/theme.css.
-- widgets.css adapts upstream component BASE_CLASSES, variants and button sizes to the host's cw selectors. No independent palette or button/card/control style is maintained in the workbench.
-- The host uses Tailwind CSS (already in the Rails scaffold). No ViewComponent gem, JavaScript dependency or CDN is required for this theme-only integration. Interactive behavior remains Rails/Hotwire and the existing workbench JavaScript. This is a pinned vendored subset, not a live dependency on the upstream ViewComponent engine.
-- The graph renderer's application-specific shape and layout CSS uses the same palette tokens. Update the pinned files when upgrading RetroUI Rails.
+Project-specific layout and graph geometry remain in application.css.
+The workbench's dynamic editor clones inert HTML templates rendered by
+RetroUI components; JavaScript only supplies values and behavior.
+
+To refresh the styles after updating the gem, run `bin/rails tailwindcss:build`.
+Production asset precompilation performs the same generation automatically.
 
 See backend/vendor/retro_ui/LICENSE and NOTICE.md for attribution.

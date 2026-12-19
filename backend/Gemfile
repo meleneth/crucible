@@ -69,3 +69,6 @@ gem "crucible", ">= 0.1.0", path: "../gems/crucible"
 gem "crucible-charts", ">= 0.1.0", path: "../gems/crucible-charts", require: "crucible/charts"
 
 gem "rspec-rails", ">= 8.1", groups: [:development, :test]
+
+# Use the shared Rails ViewComponent library, not a local widget skin.
+gem "retroui-rails", git: "https://github.com/meleneth/retroui-rails.git", ref: "d9ab51ba6ed8a38333f12e498a2566dc45e860b4", require: "retro_ui/rails"

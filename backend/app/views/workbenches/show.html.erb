@@ -6,51 +6,56 @@
   data-workbench-edit-url-value="<%= edit_source_project_path(@project) %>">
   <header class="cw-header">
     <div>
-      <div class="cw-brand"><%= link_to "Projects", projects_path, class: "cw-link" %> <span>/</span> Rovlem lab · Material progression</div>
+      <div class="cw-brand"><%= render RetroUI::Rails::ButtonComponent.new(label: "Projects", variant: :link, size: :sm, html_options: {class: "cw-link"}, href: projects_path) %> <span>/</span> Rovlem lab · Material progression</div>
       <h1><%= @project.name %></h1>
     </div>
     <div class="cw-actions">
-      <%= link_to "Revision history", project_revisions_path(@project), class: "cw-button" %>
-      <%= link_to "Export source", source_project_path(@project), class: "cw-button", data: {turbo: false} %>
-      <button type="button" class="cw-button" data-action="workbench#reset">Reload saved</button>
+      <%= render RetroUI::Rails::ButtonComponent.new(label: "Revision history", variant: :outline, size: :sm, html_options: {class: "cw-button"}, href: project_revisions_path(@project)) %>
+      <%= render RetroUI::Rails::ButtonComponent.new(label: "Export source", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {turbo: false}}, href: source_project_path(@project)) %>
+      <%= render RetroUI::Rails::ButtonComponent.new(label: "Reload saved", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#reset"}}) %>
     </div>
   </header>
-  <% if flash[:notice] %><p class="cw-status"><%= flash[:notice] %></p><% end %>
-  <div class="cw-status" role="status" aria-live="polite" data-workbench-target="status">Loading workbench…</div>
+  <% if flash[:notice] %>
+    <%= render RetroUI::Rails::AlertComponent.new(html_options: {class: "cw-status"}) do %>
+      <%= flash[:notice] %>
+    <% end %>
+  <% end %>
+  <%= render RetroUI::Rails::AlertComponent.new(html_options: {class: "cw-status", aria: {live: "polite"}, data: {workbench_target: "status"}}) do %>Loading workbench…<% end %>
   <div class="cw-grid">
-    <section class="cw-panel cw-content-panel">
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-content-panel"}) do %>
       <header class="cw-panel-head"><h2>Project content</h2><span data-workbench-target="contentSummary"></span></header>
       <div class="cw-content" data-workbench-target="content"></div>
-    </section>
-    <section class="cw-panel cw-create-panel">
+    <% end %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-create-panel"}) do %>
       <header class="cw-panel-head"><h2>New record</h2></header>
       <div class="cw-create" data-workbench-target="create"></div>
-    </section>
-    <section class="cw-panel cw-graph-panel">
+    <% end %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-graph-panel"}) do %>
       <header class="cw-panel-head"><h2>Dependency graph</h2><span data-workbench-target="summary"></span></header>
       <div class="cw-graph-scroll" data-workbench-target="graph"></div>
       <div class="cw-legend"><span><i class="cw-dot cw-process"></i> Process</span><span><i class="cw-dot cw-entity"></i> Entity</span><span><i class="cw-dot cw-isolated"></i> Unconnected</span></div>
-    </section>
-    <section class="cw-panel cw-inspector-panel">
+    <% end %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-inspector-panel"}) do %>
       <header class="cw-panel-head"><h2>Inspector</h2></header>
       <div class="cw-inspector" data-workbench-target="inspector"><p>Select a node.</p></div>
-    </section>
-    <section class="cw-panel cw-coverage-panel">
+    <% end %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-coverage-panel"}) do %>
       <header class="cw-panel-head"><h2>Coverage</h2></header>
       <div class="cw-table-scroll" data-workbench-target="coverage"></div>
-    </section>
-    <section class="cw-panel cw-audit-panel">
+    <% end %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-audit-panel"}) do %>
       <header class="cw-panel-head"><h2>Progression audit</h2></header>
       <div data-workbench-target="audit"></div>
-    </section>
-    <section class="cw-panel cw-source-panel">
-      <header class="cw-panel-head"><h2>Project source</h2><div class="cw-actions"><button type="button" class="cw-button" data-action="workbench#discard">Discard draft</button><button type="button" class="cw-button cw-primary" data-action="workbench#apply">Save source</button></div></header>
-      <label class="cw-sr" for="cw-source">Project DSL source</label>
-      <textarea id="cw-source" data-workbench-target="source" data-action="input->workbench#draftChanged" spellcheck="false" aria-label="Project DSL source"></textarea>
-    </section>
-    <section class="cw-panel cw-seed-panel">
-      <header class="cw-panel-head"><h2>Starting resources</h2><button type="button" class="cw-button" data-action="workbench#clearSeeds">Clear</button></header>
+    <% end %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-source-panel"}) do %>
+      <header class="cw-panel-head"><h2>Project source</h2><div class="cw-actions"><%= render RetroUI::Rails::ButtonComponent.new(label: "Discard draft", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#discard"}}) %><%= render RetroUI::Rails::ButtonComponent.new(label: "Save source", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", data: {action: "workbench#apply"}}) %></div></header>
+      <%= render RetroUI::Rails::LabelComponent.new(text: "Project DSL source", for_id: "cw-source", html_options: {class: "cw-sr"}) %>
+      <%= render RetroUI::Rails::TextareaComponent.new(html_options: {id: "cw-source", data: {workbench_target: "source", action: "input->workbench#draftChanged"}, spellcheck: "false", aria: {label: "Project DSL source"}}) %>
+    <% end %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-seed-panel"}) do %>
+      <header class="cw-panel-head"><h2>Starting resources</h2><%= render RetroUI::Rails::ButtonComponent.new(label: "Clear", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#clearSeeds"}}) %></header>
       <div data-workbench-target="seeds"></div>
-    </section>
+    <% end %>
   </div>
+  <%= render "widget_templates" %>
 </section>

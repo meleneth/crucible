@@ -1,6 +1,5 @@
 @import "tailwindcss";
-@import "./retro_ui/theme.css";
-@import "./retro_ui/widgets.css";
+@import "./retro_ui/generated.css";
 
 /* RetroUI Rails tokens exposed to Tailwind's color utilities. */
 @theme inline {

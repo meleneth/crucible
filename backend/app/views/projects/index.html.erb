@@ -3,38 +3,50 @@
   <header class="cw-header">
     <div><div class="cw-brand">Crucible</div><h1>Projects</h1></div>
   </header>
-  <% if flash[:alert] %><p class="cw-status cw-error" role="alert"><%= flash[:alert] %></p><% end %>
+  <% if flash[:alert] %>
+    <%= render RetroUI::Rails::AlertComponent.new(variant: :destructive, html_options: {class: "cw-status"}) do %>
+      <%= flash[:alert] %>
+    <% end %>
+  <% end %>
   <div class="cw-project-grid">
-    <section class="cw-panel">
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel"}) do %>
       <header class="cw-panel-head"><h2>Saved projects</h2></header>
       <% if @projects.empty? %>
         <p class="cw-inspector cw-muted">No projects yet. Create a project from a lab fixture or an empty dataset.</p>
       <% else %>
         <div class="cw-table-scroll">
-          <table class="cw-table">
-            <thead><tr><th>Name</th><th>Lab</th><th>Last saved</th></tr></thead>
-            <tbody>
-              <% @projects.each do |project| %>
-                <tr>
-                  <td><%= link_to project.name, project_path(project), class: "cw-link" %></td>
-                  <td>Rovlem progression</td>
-                  <td><%= l(project.updated_at, format: :short) %></td>
-                </tr>
+          <%= render RetroUI::Rails::TableComponent.new(html_options: {class: "cw-table"}) do %>
+            <%= render RetroUI::Rails::TableHeaderComponent.new do %>
+              <%= render RetroUI::Rails::TableRowComponent.new do %>
+                <%= render RetroUI::Rails::TableHeadComponent.new do %>Name<% end %>
+                <%= render RetroUI::Rails::TableHeadComponent.new do %>Lab<% end %>
+                <%= render RetroUI::Rails::TableHeadComponent.new do %>Last saved<% end %>
               <% end %>
-            </tbody>
-          </table>
+            <% end %>
+            <%= render RetroUI::Rails::TableBodyComponent.new do %>
+              <% @projects.each do |project| %>
+                <%= render RetroUI::Rails::TableRowComponent.new do %>
+                  <%= render RetroUI::Rails::TableCellComponent.new do %>
+                    <%= render RetroUI::Rails::ButtonComponent.new(label: project.name, variant: :link, size: :sm, html_options: {class: "cw-link"}, href: project_path(project)) %>
+                  <% end %>
+                  <%= render RetroUI::Rails::TableCellComponent.new do %>Rovlem progression<% end %>
+                  <%= render RetroUI::Rails::TableCellComponent.new do %><%= l(project.updated_at, format: :short) %><% end %>
+                <% end %>
+              <% end %>
+            <% end %>
+          <% end %>
         </div>
       <% end %>
-    </section>
-    <section class="cw-panel">
+    <% end %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel"}) do %>
       <header class="cw-panel-head"><h2>New project</h2></header>
-      <%= form_with url: projects_path, scope: :project, class: "cw-project-form" do |form| %>
-        <%= form.label :name, "Project name" %>
-        <%= form.text_field :name, value: @project_name, required: true, maxlength: 120, placeholder: "My progression lab" %>
-        <%= form.label :starter, "Starting dataset" %>
-        <%= form.select :starter, [["Rovlem example", "fixture"], ["Empty Rovlem dataset", "empty"]], selected: @starter || "fixture" %>
-        <%= form.submit "Create project", class: "cw-button cw-primary" %>
+      <%= form_with url: projects_path, scope: :project, class: "cw-project-form" do %>
+        <%= render RetroUI::Rails::LabelComponent.new(text: "Project name", for_id: "project_name") %>
+        <%= render RetroUI::Rails::InputComponent.new(name: "project[name]", value: @project_name, html_options: {id: "project_name", required: true, maxlength: 120, placeholder: "My progression lab"}) %>
+        <%= render RetroUI::Rails::LabelComponent.new(text: "Starting dataset", for_id: "project_starter") %>
+        <%= render RetroUI::Rails::SelectComponent.new(name: "project[starter]", options: [["Rovlem example", "fixture"], ["Empty Rovlem dataset", "empty"]], selected: @starter || "fixture", html_options: {id: "project_starter"}) %>
+        <%= render RetroUI::Rails::ButtonComponent.new(label: "Create project", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", type: "submit"}) %>
       <% end %>
-    </section>
+    <% end %>
   </div>
 </section>

@@ -1,0 +1,42 @@
+<%# Inert prototypes from the installed ViewComponents. JS clones them and supplies values and behavior. %>
+<template data-workbench-widget="link">
+  <%= render RetroUI::Rails::ButtonComponent.new(label: nil, variant: :link, size: :sm, html_options: {class: "cw-link"}) %>
+</template>
+<template data-workbench-widget="button">
+  <%= render RetroUI::Rails::ButtonComponent.new(label: nil, variant: :outline, size: :sm, html_options: {class: "cw-button"}) %>
+</template>
+<template data-workbench-widget="primary">
+  <%= render RetroUI::Rails::ButtonComponent.new(label: nil, variant: :default, size: :sm, html_options: {class: "cw-button cw-primary"}) %>
+</template>
+<template data-workbench-widget="danger">
+  <%= render RetroUI::Rails::ButtonComponent.new(label: nil, variant: :destructive, size: :sm, html_options: {class: "cw-button cw-danger"}) %>
+</template>
+<template data-workbench-widget="input">
+  <%= render RetroUI::Rails::InputComponent.new %>
+</template>
+<template data-workbench-widget="select">
+  <%= render RetroUI::Rails::SelectComponent.new %>
+</template>
+<template data-workbench-widget="label">
+  <%= render RetroUI::Rails::LabelComponent.new %>
+</template>
+<template data-workbench-widget="good">
+  <%= render RetroUI::Rails::BadgeComponent.new(variant: :secondary, html_options: {class: "cw-pill cw-good"}) %>
+</template>
+<template data-workbench-widget="warning">
+  <%= render RetroUI::Rails::BadgeComponent.new(variant: :default, html_options: {class: "cw-pill cw-warning"}) %>
+</template>
+<template data-workbench-widget="table">
+  <%= render RetroUI::Rails::TableComponent.new(html_options: {class: "cw-table"}) do %>
+    <%= render RetroUI::Rails::TableHeaderComponent.new do %>
+      <%= render RetroUI::Rails::TableRowComponent.new do %>
+        <%= render RetroUI::Rails::TableHeadComponent.new do %><% end %>
+      <% end %>
+    <% end %>
+    <%= render RetroUI::Rails::TableBodyComponent.new do %>
+      <%= render RetroUI::Rails::TableRowComponent.new do %>
+        <%= render RetroUI::Rails::TableCellComponent.new do %><% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+</template>

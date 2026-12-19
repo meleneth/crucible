@@ -14,12 +14,6 @@ const svg = (tag, attrs = {}, text) => {
   if (text !== undefined) node.textContent = text
   return node
 }
-const button = (text, action, cls = "cw-link") => {
-  const node = html("button", text, cls)
-  node.type = "button"
-  node.addEventListener("click", action)
-  return node
-}
 
 // Layout only: semantics, audits, and reachability are provided by Ruby.
 // Kahn ranks the acyclic portion; remaining components are displayed in
@@ -85,6 +79,29 @@ export class WorkbenchView {
     this.disposed = false
   }
 
+  widget(name, text, cls) {
+    const template = this.root.querySelector('[data-workbench-widget="' + name + '"]')
+    const node = template?.content.firstElementChild?.cloneNode(false)
+    if (!node) throw new Error("Missing RetroUI widget: " + name)
+    if (text !== undefined) node.textContent = text
+    if (cls) node.classList.add(...cls.split(" "))
+    return node
+  }
+  tablePart(tag, text) {
+    const template = this.root.querySelector('[data-workbench-widget="table"]')
+    const prototype = template?.content.querySelector(tag)
+    if (!prototype) throw new Error("Missing RetroUI table part: " + tag)
+    const node = prototype.cloneNode(false)
+    if (text !== undefined) node.textContent = text
+    return node
+  }
+  button(text, action, cls = "cw-link") {
+    const name = {"cw-link": "link", "cw-button": "button", "cw-button cw-primary": "primary", "cw-button cw-danger": "danger"}[cls]
+    const node = this.widget(name, text)
+    node.addEventListener("click", action)
+    return node
+  }
+
   dispose() { this.disposed = true; this.abort?.abort() }
   status(message, error = false) {
     this.targets.status.textContent = message
@@ -96,7 +113,7 @@ export class WorkbenchView {
   setBusy(busy) {
     this.busy = busy
     this.root.setAttribute("aria-busy", String(busy))
-    this.root.querySelectorAll("button, input, textarea").forEach(el => { el.disabled = busy })
+    this.root.querySelectorAll("button, input, select, textarea").forEach(el => { el.disabled = busy })
   }
   async request(url, body, after) {
     if (this.busy || this.disposed) return
@@ -178,7 +195,7 @@ export class WorkbenchView {
     const entry = this.view.inspectors?.find(candidate => same(candidate.id, id))
     return this.node(id)?.label || entry?.data?.record?.fields?.display || id?.join(" / ") || "Unknown"
   }
-  selectButton(id) { return button(this.label(id), () => this.select(id)) }
+  selectButton(id) { return this.button(this.label(id), () => this.select(id)) }
   render() {
     this.renderContent()
     this.renderCreate()
@@ -191,7 +208,7 @@ export class WorkbenchView {
   renderContent() {
     const el = this.targets.content
     const entries = this.view.inspectors || []
-    const search = html("input", undefined, "cw-content-search")
+    const search = this.widget("input", undefined, "cw-content-search")
     search.type = "search"; search.placeholder = "Filter records"; search.value = this.contentFilter
     search.setAttribute("aria-label", "Filter content")
     const list = html("div", undefined, "cw-content-list")
@@ -203,7 +220,7 @@ export class WorkbenchView {
       for (const entry of filtered) {
         const row = html("div", undefined, "cw-content-row" + (same(entry.id, this.selected) ? " cw-selected-row" : ""))
         row.append(this.selectButton(entry.id), html("span", entry.id[0] + " · " + entry.id[1], "cw-muted"))
-        if (!entry.data.in_projection) row.append(html("span", "Outside graph", "cw-pill cw-warning"))
+        if (!entry.data.in_projection) row.append(this.widget("warning", "Outside graph"))
         list.append(row)
       }
       if (!filtered.length) list.append(html("p", "No matching records.", "cw-muted"))
@@ -214,7 +231,7 @@ export class WorkbenchView {
   // Render primitive input controls from the compiled descriptor. Values
   // remain strings at the transport boundary; Ruby validates/coerces them.
   valueInput(descriptor, value, label) {
-    const input = html(descriptor.base === "boolean" ? "select" : "input")
+    const input = this.widget(descriptor.base === "boolean" ? "select" : "input")
     input.setAttribute("aria-label", label)
     if (descriptor.base === "boolean") {
       input.append(new Option("Choose…", ""), new Option("True", "true"), new Option("False", "false"))
@@ -235,12 +252,12 @@ export class WorkbenchView {
     const definitions = this.data.definitions || []
     if (!definitions.length) { el.replaceChildren(html("p", "No authorable definitions.", "cw-muted")); return }
     if (!definitions.some(definition => definition.name === this.createType)) this.createType = definitions[0].name
-    const type = html("select")
+    const type = this.widget("select")
     type.setAttribute("aria-label", "Record definition")
     definitions.forEach(definition => type.append(new Option(title(definition.name), definition.name)))
     type.value = this.createType
     const form = html("form", undefined, "cw-create-form")
-    form.append(html("label", "Definition"), type)
+    form.append(this.widget("label", "Definition"), type)
     const definition = definitions.find(candidate => candidate.name === this.createType)
     type.addEventListener("change", () => { this.createType = type.value; this.renderCreate() })
     if (!definition.creatable) {
@@ -248,13 +265,13 @@ export class WorkbenchView {
       el.replaceChildren(form); return
     }
     const id = this.valueInput({base: "symbol", required: true}, "", "New record identity")
-    form.append(html("label", "Identity"), id)
+    form.append(this.widget("label", "Identity"), id)
     const inputs = new Map()
     for (const property of definition.properties) {
       const input = this.valueInput(property, undefined, "New " + title(property.name))
-      inputs.set(property.name, input); form.append(html("label", title(property.name)), input)
+      inputs.set(property.name, input); form.append(this.widget("label", title(property.name)), input)
     }
-    const save = html("button", "Create record", "cw-button cw-primary"); save.type = "submit"; form.append(save)
+    const save = this.widget("primary", "Create record"); save.type = "submit"; form.append(save)
     form.addEventListener("submit", event => {
       event.preventDefault()
       const fields = Object.fromEntries([...inputs].filter(([, input]) => input.value !== "").map(([name, input]) => [name, input.value]))
@@ -281,13 +298,13 @@ export class WorkbenchView {
       if (attrs) detail.append(html("div", attrs, "cw-muted"))
       row.append(detail)
       const actions = html("div", undefined, "cw-actions")
-      if (index > 0) actions.append(button("↑", () => {
+      if (index > 0) actions.append(this.button("↑", () => {
         const moved = [...order]; [moved[index - 1], moved[index]] = [moved[index], moved[index - 1]]; submit(moved)
       }, "cw-button"))
-      if (index < order.length - 1) actions.append(button("↓", () => {
+      if (index < order.length - 1) actions.append(this.button("↓", () => {
         const moved = [...order]; [moved[index], moved[index + 1]] = [moved[index + 1], moved[index]]; submit(moved)
       }, "cw-button"))
-      actions.append(button("Remove", () => submit(order.filter(i => i !== index)), "cw-button"))
+      actions.append(this.button("Remove", () => submit(order.filter(i => i !== index)), "cw-button"))
       row.append(actions); field.append(row)
     })
     if (!editor.candidates.length) {
@@ -295,16 +312,16 @@ export class WorkbenchView {
       container.append(field); return
     }
     const form = html("form", undefined, "cw-create-form cw-member-form")
-    const target = html("select")
+    const target = this.widget("select")
     target.required = true; target.setAttribute("aria-label", "New " + title(editor.field) + " target")
     target.append(new Option("Select target…", ""))
     editor.candidates.forEach(candidate => target.append(new Option(candidate.label + " · " + candidate.id.join(" / "), key(candidate.id))))
-    form.append(html("label", "Target"), target)
-    const token = html("select")
+    form.append(this.widget("label", "Target"), target)
+    const token = this.widget("select")
     if (editor.mode === "compact" && editor.tokens.length > 1) {
       token.setAttribute("aria-label", "Compact call token")
       editor.tokens.forEach(item => token.append(new Option(item.name, item.name)))
-      form.append(html("label", "Call"), token)
+      form.append(this.widget("label", "Call"), token)
     }
     const attrBox = html("div", undefined, "cw-create-form")
     let inputs
@@ -316,11 +333,11 @@ export class WorkbenchView {
         if (editor.mode === "compact" && !chosen?.attributes.includes(name)) continue
         const input = this.valueInput({...descriptor, required: editor.mode === "compact" || descriptor.required}, undefined,
           "New " + title(editor.field) + " " + title(name))
-        inputs.set(name, input); attrBox.append(html("label", title(name)), input)
+        inputs.set(name, input); attrBox.append(this.widget("label", title(name)), input)
       }
     }
     token.addEventListener("change", setupAttributes); setupAttributes(); form.append(attrBox)
-    const add = html("button", "Add member", "cw-button cw-primary"); add.type = "submit"; form.append(add)
+    const add = this.widget("primary", "Add member"); add.type = "submit"; form.append(add)
     form.addEventListener("submit", event => {
       event.preventDefault()
       const attributes = Object.fromEntries([...inputs].filter(([, input]) => input.value !== "").map(([name, input]) => [name, input.value]))
@@ -385,10 +402,10 @@ export class WorkbenchView {
     if (!data?.record) { el.append(html("p", "Select a node.", "cw-muted")); return }
     const record = data.record, node = this.node(record.id)
     el.append(html("h3", this.label(record.id)), html("p", record.id.join(" / "), "cw-muted"))
-    el.append(html("span", !data.in_projection ? "Outside graph" : data.reachable ? "Reachable" : "Not reached", data.reachable ? "cw-pill cw-good" : "cw-pill cw-warning"))
+    el.append(this.widget(data.reachable ? "good" : "warning", !data.in_projection ? "Outside graph" : data.reachable ? "Reachable" : "Not reached"))
     const rename = html("form", undefined, "cw-inline-form")
-    const idInput = html("input"); idInput.value = record.id[1]; idInput.setAttribute("aria-label", "Record identity")
-    const renameButton = html("button", "Rename", "cw-button"); renameButton.type = "submit"
+    const idInput = this.widget("input"); idInput.value = record.id[1]; idInput.setAttribute("aria-label", "Record identity")
+    const renameButton = this.widget("button", "Rename"); renameButton.type = "submit"
     rename.append(idInput, renameButton)
     rename.addEventListener("submit", event => {
       event.preventDefault()
@@ -399,7 +416,7 @@ export class WorkbenchView {
     if (node && node.kind !== "process") {
       const seeds = this.pendingSeeds ?? this.data.seeds
       const seeded = seeds.some(id => same(id, record.id))
-      el.append(button(seeded ? "Remove starting resource" : "Add starting resource", () =>
+      el.append(this.button(seeded ? "Remove starting resource" : "Add starting resource", () =>
         this.changeSeeds(seeded ? seeds.filter(id => !same(id, record.id)) : [...seeds, record.id]), "cw-button"))
     }
     const definition = (this.data.definitions || []).find(def => def.name === record.id[0])
@@ -408,8 +425,8 @@ export class WorkbenchView {
       if (record.fields[property.name] === undefined) continue
       const form = html("form", undefined, "cw-inline-form cw-property-form")
       const input = this.valueInput(property, record.fields[property.name], "Edit " + title(property.name))
-      const save = html("button", "Set", "cw-button"); save.type = "submit"
-      form.append(html("label", title(property.name)), input, save)
+      const save = this.widget("button", "Set"); save.type = "submit"
+      form.append(this.widget("label", title(property.name)), input, save)
       form.addEventListener("submit", event => {
         event.preventDefault()
         this.edit({kind: "property", id: record.id, field: property.name, value: input.value})
@@ -417,7 +434,7 @@ export class WorkbenchView {
       el.append(form)
     }
     for (const editor of data.member_editors || []) this.memberEditor(el, record, editor)
-    el.append(button("Delete record", () => {
+    el.append(this.button("Delete record", () => {
       if (window.confirm("Delete " + this.label(record.id) + " from the current dataset? Earlier revisions retain it.")) {
         this.edit({kind: "delete", id: record.id})
       }
@@ -433,10 +450,10 @@ export class WorkbenchView {
         const index = this.data.chart.edges.findIndex(candidate => same(candidate.address, edge.address))
         if (index < 0) continue
         const form = html("form", undefined, "cw-inline-form")
-        const input = html("input"); input.type = "number"; input.step = "any"; input.value = value
+        const input = this.widget("input"); input.type = "number"; input.step = "any"; input.value = value
         input.setAttribute("aria-label", title(attribute) + " for " + this.label(peer))
-        const save = html("button", "Set", "cw-button"); save.type = "submit"
-        form.append(html("label", title(attribute)), input, save)
+        const save = this.widget("button", "Set"); save.type = "submit"
+        form.append(this.widget("label", title(attribute)), input, save)
         form.addEventListener("submit", event => {
           event.preventDefault()
           this.edit({kind: "attribute", edge: index, attribute, value: input.value})
@@ -455,15 +472,15 @@ export class WorkbenchView {
   }
   renderCoverage() {
     const el = this.targets.coverage
-    const table = html("table", undefined, "cw-table"), head = html("thead"), tr = html("tr")
-    for (const name of ["Item", "Inputs", "Uses", "Unconnected peers"]) tr.append(html("th", name))
+    const table = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
+    for (const name of ["Item", "Inputs", "Uses", "Unconnected peers"]) tr.append(this.tablePart("th", name))
     head.append(tr); table.append(head)
-    const body = html("tbody")
+    const body = this.tablePart("tbody")
     for (const row of this.panel("coverage_matrix").rows) {
-      const tr = html("tr")
+      const tr = this.tablePart("tr")
       if (same(row.id, this.selected)) tr.classList.add("cw-selected-row")
-      const label = html("td"); label.append(this.selectButton(row.id)); tr.append(label)
-      for (const number of [row.incoming, row.outgoing, row.unconnected_peers.length]) tr.append(html("td", String(number)))
+      const label = this.tablePart("td"); label.append(this.selectButton(row.id)); tr.append(label)
+      for (const number of [row.incoming, row.outgoing, row.unconnected_peers.length]) tr.append(this.tablePart("td", String(number)))
       body.append(tr)
     }
     table.append(body); el.replaceChildren(table)
@@ -490,7 +507,7 @@ export class WorkbenchView {
     if (!seeds.length) el.append(html("p", "No starting resources. Select an entity to add one.", "cw-muted"))
     for (const seed of seeds) {
       const row = html("div", undefined, "cw-seed-row")
-      row.append(this.selectButton(seed), button("Remove", () => this.changeSeeds(seeds.filter(id => !same(id, seed))), "cw-button"))
+      row.append(this.selectButton(seed), this.button("Remove", () => this.changeSeeds(seeds.filter(id => !same(id, seed))), "cw-button"))
       el.append(row)
     }
   }

@@ -76,3 +76,29 @@ test("seed changes while dirty are staged until source preview", async () => {
   assert.deepEqual(calls[1].body, {source: "new source", seeds: [tin], expected_revision_id: "stored-id"})
   assert.equal(view.dirty, false)
 })
+
+test("editor widgets clone component prototypes without mutating the original or sharing state", () => {
+  const classes = ["font-head", "bg-primary", "cw-button"]
+  const prototype = {
+    cloneNode(deep) {
+      assert.equal(deep, false)
+      const ownClasses = new Set(classes)
+      return {classList: {add(...names) { names.forEach(name => ownClasses.add(name)) }}, ownClasses}
+    }
+  }
+  const root = {
+    querySelectorAll() { return [] },
+    querySelector(selector) {
+      assert.equal(selector, '[data-workbench-widget="primary"]')
+      return {content: {firstElementChild: prototype}}
+    }
+  }
+  const view = new WorkbenchView(root, {}, async () => {})
+  const first = view.widget("primary", "Create", "extra")
+  const second = view.widget("primary", "Save")
+  assert.notEqual(first, second)
+  assert.equal(first.textContent, "Create")
+  assert.equal(second.textContent, "Save")
+  assert.deepEqual([...first.ownClasses], [...classes, "extra"])
+  assert.deepEqual([...second.ownClasses], classes)
+})

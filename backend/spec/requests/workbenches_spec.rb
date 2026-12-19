@@ -14,6 +14,23 @@ RSpec.describe "Persistent project workbench", type: :request do
     JSON.parse(response.body)
   end
 
+  it "renders the shared ViewComponents for the project form and dynamic workbench widgets" do
+    get "/"
+    page = Nokogiri::HTML5(response.body)
+    expect(page.at_css('input[name="project[name]"]')["class"].split).to include("border-2", "shadow-sm")
+    expect(page.at_css('select[name="project[starter]"]')["class"].split).to include("border-2")
+    expect(page.at_css('button[type="submit"]').text.strip).to eq("Create project")
+
+    project = create_project
+    get "/projects/#{project.id}"
+    page = Nokogiri::HTML5(response.body)
+    expect(page.at_css(".cw-graph-panel")["class"].split).to include("shadow-md", "bg-card")
+    expect(page.at_css("#cw-source")["class"].split).to include("border-2")
+    expect(page.at_css('template[data-workbench-widget="primary"] button')["class"].split).to include("bg-primary")
+    expect(page.at_css('template[data-workbench-widget="danger"] button')["class"].split).to include("bg-destructive")
+    expect(page.at_css('template[data-workbench-widget="table"] table tbody tr td')["class"].split).to include("align-middle")
+  end
+
   it "creates distinct durable projects from a fixture or empty dataset" do
     get "/"
     expect(response.body).to include("New project")

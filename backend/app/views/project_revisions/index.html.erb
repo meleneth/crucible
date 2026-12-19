@@ -1,27 +1,44 @@
 <% content_for :title, "Crucible — #{@project.name} revisions" %>
 <section class="crucible-workbench">
   <header class="cw-header">
-    <div><div class="cw-brand"><%= link_to "Projects", projects_path, class: "cw-link" %> <span>/</span> <%= link_to @project.name, project_path(@project), class: "cw-link" %></div>
+    <div><div class="cw-brand"><%= render RetroUI::Rails::ButtonComponent.new(label: "Projects", variant: :link, size: :sm, html_options: {class: "cw-link"}, href: projects_path) %> <span>/</span> <%= render RetroUI::Rails::ButtonComponent.new(label: @project.name, variant: :link, size: :sm, html_options: {class: "cw-link"}, href: project_path(@project)) %></div>
       <h1>Revision history</h1></div>
-    <%= link_to "Back to workbench", project_path(@project), class: "cw-button" %>
+    <%= render RetroUI::Rails::ButtonComponent.new(label: "Back to workbench", variant: :outline, size: :sm, html_options: {class: "cw-button"}, href: project_path(@project)) %>
   </header>
-  <% if flash[:alert] %><p class="cw-status cw-error" role="alert"><%= flash[:alert] %></p><% end %>
-  <section class="cw-panel">
+  <% if flash[:alert] %>
+    <%= render RetroUI::Rails::AlertComponent.new(variant: :destructive, html_options: {class: "cw-status"}) do %>
+      <%= flash[:alert] %>
+    <% end %>
+  <% end %>
+  <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel"}) do %>
     <header class="cw-panel-head"><h2>Saved revisions</h2><span>Current revision <%= @head.number %></span></header>
     <div class="cw-table-scroll">
-      <table class="cw-table">
-        <thead><tr><th>Revision</th><th>Source digest</th><th>Saved</th><th></th></tr></thead>
-        <tbody>
-          <% @revisions.each do |revision| %>
-            <tr>
-              <td><%= link_to "Revision #{revision.number}", project_revision_path(@project, revision), class: "cw-link" %></td>
-              <td><code><%= revision.source_digest.first(12) %></code></td>
-              <td><%= l(revision.created_at, format: :short) %></td>
-              <td><% if revision.id == @head.id %><span class="cw-pill cw-good">Current</span><% end %></td>
-            </tr>
+      <%= render RetroUI::Rails::TableComponent.new(html_options: {class: "cw-table"}) do %>
+        <%= render RetroUI::Rails::TableHeaderComponent.new do %>
+          <%= render RetroUI::Rails::TableRowComponent.new do %>
+            <%= render RetroUI::Rails::TableHeadComponent.new do %>Revision<% end %>
+            <%= render RetroUI::Rails::TableHeadComponent.new do %>Source digest<% end %>
+            <%= render RetroUI::Rails::TableHeadComponent.new do %>Saved<% end %>
+            <%= render RetroUI::Rails::TableHeadComponent.new do %><% end %>
           <% end %>
-        </tbody>
-      </table>
+        <% end %>
+        <%= render RetroUI::Rails::TableBodyComponent.new do %>
+          <% @revisions.each do |revision| %>
+            <%= render RetroUI::Rails::TableRowComponent.new do %>
+              <%= render RetroUI::Rails::TableCellComponent.new do %>
+                <%= render RetroUI::Rails::ButtonComponent.new(label: "Revision #{revision.number}", variant: :link, size: :sm, html_options: {class: "cw-link"}, href: project_revision_path(@project, revision)) %>
+              <% end %>
+              <%= render RetroUI::Rails::TableCellComponent.new do %><code><%= revision.source_digest.first(12) %></code><% end %>
+              <%= render RetroUI::Rails::TableCellComponent.new do %><%= l(revision.created_at, format: :short) %><% end %>
+              <%= render RetroUI::Rails::TableCellComponent.new do %>
+                <% if revision.id == @head.id %>
+                  <%= render RetroUI::Rails::BadgeComponent.new(label: "Current", variant: :secondary, html_options: {class: "cw-pill cw-good"}) %>
+                <% end %>
+              <% end %>
+            <% end %>
+          <% end %>
+        <% end %>
+      <% end %>
     </div>
-  </section>
+  <% end %>
 </section>
