@@ -45,7 +45,7 @@ module Crucible
           raise Invalid, "Expected one literal argument" unless values.size == 1 && field.block.nil?
           value = values.first
           fields[name] = literal(value)
-          @ranges[[key, name]] = [value.location.start_offset, value.location.end_offset]
+          index_literal(value, [key, name])
         end
         records[key] = fields
         @declarations[key] = [node.location.start_offset, node.location.end_offset]
@@ -57,22 +57,35 @@ module Crucible
     end
 
     # Atomic multi-field source replacement. All offsets refer to this revision.
-    # Only existing fields are editable in this first slice.
-    def edit(changes, expected_revision: revision)
+    # Addresses may include array indices and hash keys within existing literals.
+    def edit(changes = {}, insert: {}, remove: [], expected_revision: revision)
       raise Invalid, "Stale source revision" unless expected_revision == revision
       patches = changes.map do |address, value|
         first, last = @ranges.fetch(address) { raise Invalid, "Unknown or unsupported field #{address.inspect}" }
         [first, last, encode(value)]
       end
+      remove.each do |key|
+        first, last = declaration_range(key)
+        patches << [first, last, ""]
+      end
+      unless insert.empty?
+        text = insert.map { |key, fields| encode_declaration(key, fields) }.join("\n")
+        prefix = source.empty? || source.end_with?("\n") ? "" : "\n"
+        patches << [source.bytesize, source.bytesize, prefix + text]
+      end
+      ordered = patches.sort_by { |first, last, _| [first, last] }
+      ordered.each_cons(2) do |left, right|
+        raise Invalid, "Overlapping source edits" if left[1] > right[0] || left[0] == right[0]
+      end
       candidate = source.b.dup
-      patches.sort_by(&:first).reverse_each do |first, last, replacement|
+      ordered.reverse_each do |first, last, replacement|
         candidate[first...last] = replacement.b
       end
       self.class.new(domain, candidate.force_encoding(source.encoding))
     end
 
-    def field_range(key, field)
-      @ranges.fetch([key, field]) { raise Invalid, "Unknown field" }
+    def field_range(key, field, *path)
+      @ranges.fetch([key, field, *path]) { raise Invalid, "Unknown field or nested value" }
     end
 
     def declaration_range(key)
@@ -80,6 +93,41 @@ module Crucible
     end
 
     private
+
+    def index_literal(node, address)
+      @ranges[address] = [node.location.start_offset, node.location.end_offset]
+      case node
+      when Prism::ArrayNode
+        node.elements.each_with_index { |child, index| index_literal(child, address + [index]) }
+      when Prism::HashNode
+        node.elements.each do |entry|
+          index_literal(entry.value, address + [literal(entry.key)])
+        end
+      end
+    end
+
+    def encode_declaration(key, fields)
+      unless key.is_a?(Array) && key.size == 2 && key.all? { |part| part.is_a?(Symbol) }
+        raise Invalid, "Expected [definition, identity]"
+      end
+      type, id = key
+      domain.definition(type)
+      unless fields.is_a?(Hash)
+        raise Invalid, "Expected field map"
+      end
+      lines = ["#{method_name(type)} #{encode(id)} do"]
+      fields.each do |name, value|
+        lines << "  #{method_name(name)}(#{encode(value)})"
+      end
+      (lines + ["end", ""]).join("\n")
+    end
+
+    def method_name(name)
+      unless name.is_a?(Symbol) && /\A[a-z_][a-zA-Z0-9_]*\z/.match?(name.to_s)
+        raise Invalid, "Unsupported declaration or field name"
+      end
+      name.to_s
+    end
 
     def require_call!(node)
       unless node.is_a?(Prism::CallNode) && node.receiver.nil?
