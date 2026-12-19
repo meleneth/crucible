@@ -68,8 +68,15 @@ module Crucible
       field(name, :properties, {type: type.to_sym, **metadata})
     end
 
-    def relationship(name, target:, many: false, required: true)
-      field(name, :relationships, {target: target.to_sym, many: many, required: required})
+    def relationship(name, target:, many: false, required: true, kind: :reference)
+      unless %i[reference membership containment connection].include?(kind)
+        raise Invalid, "Unknown relationship kind #{kind}"
+      end
+      targets = target.is_a?(Array) ? target.map(&:to_sym) : target.to_sym
+      if targets.is_a?(Array) && (targets.empty? || targets.uniq != targets)
+        raise Invalid, "Expected distinct target definitions"
+      end
+      field(name, :relationships, {target: targets, many: many, required: required, kind: kind})
     end
 
     def operation(name, inputs: {}, outputs: {})
@@ -103,7 +110,9 @@ module Crucible
       definitions.each_value do |definition|
         definition[:properties].each_value { |p| resolve_type(p.fetch(:type)) }
         definition[:relationships].each_value do |r|
-          raise Invalid, "Unknown target #{r[:target]}" unless definitions.key?(r[:target])
+          Array(r[:target]).each do |target|
+            raise Invalid, "Unknown target #{target}" unless definitions.key?(target)
+          end
         end
         definition[:operations].each_value do |op|
           %i[inputs outputs].each { |direction| op.fetch(direction).each_value { |type| resolve_type(type) } }
@@ -162,12 +171,74 @@ module Crucible
       self.class.new(domain, updated)
     end
 
+    # Monomorphic fields retain symbol IDs; polymorphic fields use [type, id].
+    def targets_for(value, relationship)
+      return [] if value.nil?
+      entries = relationship[:many] ? value : [value]
+      unless entries.is_a?(Array)
+        raise Invalid, "Expected a collection of references"
+      end
+      target = relationship[:target]
+      entries.map do |entry|
+        if target.is_a?(Array)
+          unless entry.is_a?(Array) && entry.size == 2 &&
+                 target.include?(entry.first) && entry.last.is_a?(Symbol)
+            raise Invalid, "Expected a typed reference"
+          end
+          entry
+        else
+          raise Invalid, "Expected a reference identity" unless entry.is_a?(Symbol)
+          [target, entry]
+        end
+      end
+    end
+
+    def edges_from(key, kind: nil)
+      record = records.fetch(key) { raise Invalid, "Unknown record #{key.inspect}" }
+      domain.definition(key.first)[:relationships].flat_map do |name, relationship|
+        next [] if kind && relationship[:kind] != kind
+        targets_for(record[name], relationship).map do |target|
+          {source: key, field: name, kind: relationship[:kind], target: target}
+        end
+      end
+    end
+
     def references_to(type, id)
-      records.flat_map do |key, record|
-        domain.definition(key.first)[:relationships].filter_map do |name, relationship|
-          next unless relationship[:target] == type
-          next unless Array(record[name]).include?(id)
-          {source: key, field: name}
+      records.keys.flat_map do |key|
+        edges_from(key).filter_map do |edge|
+          {source: key, field: edge[:field]} if edge[:target] == [type, id]
+        end.uniq
+      end
+    end
+
+    # Directed traversal, stable in declaration/member order; never includes root.
+    def reachable_from(key, kind:)
+      records.fetch(key) { raise Invalid, "Unknown record #{key.inspect}" }
+      visited = {key => true}
+      queue = [key]
+      result = []
+      until queue.empty?
+        edges_from(queue.shift, kind: kind).each do |edge|
+          target = edge[:target]
+          next if visited[target]
+          visited[target] = true
+          result << target
+          queue << target
+        end
+      end
+      Crucible.freeze_tree(result)
+    end
+
+    private def validate_containment!
+      # Only containment must be acyclic; membership and travel may be cyclic.
+      records.each_key do |key|
+        reachable_from(key, kind: :containment).each do |child|
+          if edges_from(child, kind: :containment).any? { |edge| edge[:target] == key }
+            raise Invalid, "Containment cycle at #{key.inspect}"
+          end
+        end
+        if edges_from(key, kind: :containment).any? { |edge| edge[:target] == key }
+          raise Invalid, "Self containment at #{key.inspect}"
         end
       end
     end
@@ -196,14 +267,12 @@ module Crucible
             raise Invalid, "Missing #{name}" if descriptor[:required]
             next
           end
-          if descriptor[:many] != value.is_a?(Array)
-            raise Invalid, "Invalid cardinality for #{name}"
-          end
-          Array(value).each do |id|
-            raise Invalid, "Missing target #{id}" unless records.key?([descriptor[:target], id])
+          targets_for(value, descriptor).each do |target|
+            raise Invalid, "Missing target #{target.inspect}" unless records.key?(target)
           end
         end
       end
+      validate_containment!
       true
     end
   end

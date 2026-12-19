@@ -42,6 +42,12 @@ module Crucible
           property :quantity, :positive_count
           property :experience, :integer, minimum: 0
         end
+        definition :location do
+          property :display, :string
+          relationship :areas, target: :location, many: true, required: false, kind: :containment
+          relationship :available, target: %i[monster material consumable], many: true, required: false, kind: :membership
+          relationship :routes, target: :location, many: true, required: false, kind: :connection
+        end
         definition :consumable do
           property :display, :string
           property :magnitude, :integer
@@ -71,6 +77,12 @@ module Crucible
           property :required_level, :positive_count
           property :duration_seconds, :seconds
           property :experience, :decimal, minimum: 0
+        end
+        definition :location do
+          property :display, :string
+          relationship :areas, target: :location, many: true, required: false, kind: :containment
+          relationship :available, target: %i[action item], many: true, required: false, kind: :membership
+          relationship :routes, target: :location, many: true, required: false, kind: :connection
         end
         definition :upgrade do
           property :cost, :decimal, minimum: 0
