@@ -21,7 +21,7 @@ module Crucible
       parsed = Prism.parse(@source)
       raise Invalid, parsed.errors.map(&:message).join("; ") unless parsed.success?
       records = {}
-      parsed.value.statements.body.each do |node|
+      (parsed.value.statements&.body || []).each do |node|
         require_call!(node)
         type = node.name
         definition = domain.definition(type)

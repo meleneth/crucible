@@ -32,6 +32,14 @@ RSpec.describe Crucible::Workbench do
     expect(JSON.parse(JSON.generate(result))["views"]["materials"]["panels"]["content_inspector"]["selected"]).to eq(["item", "iron"])
   end
 
+  it "optionally catalogs inspectors for local selection without further projection calls" do
+    result = workbench.snapshot(source, catalog: true)
+    catalog = result[:views][:materials][:inspectors]
+    expect(catalog.find { |row| row[:id] == iron }[:data][:unconnected_peers]).to eq([[:item, :tin]])
+    expect(catalog.map { |row| row[:id] }).to eq(source.workspace.dependency_graph(:production).nodes)
+    expect(workbench.snapshot(source)[:views][:materials]).not_to have_key(:inspectors)
+  end
+
   it "exposes resolved affordances rather than hard-coded project widgets" do
     result = workbench.snapshot(source, selections: {materials: [:action, :smelt]})
     inspector = result[:views][:materials][:panels][:content_inspector][:data]

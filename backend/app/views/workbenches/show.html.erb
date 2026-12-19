@@ -1,0 +1,43 @@
+<% content_for :title, "Crucible — Material progression" %>
+<section class="crucible-workbench"
+  data-controller="workbench"
+  data-workbench-initial-url-value="<%= workbench_initial_path %>"
+  data-workbench-preview-url-value="<%= workbench_preview_path %>"
+  data-workbench-edit-url-value="<%= workbench_edit_path %>">
+  <header class="cw-header">
+    <div>
+      <div class="cw-brand">Crucible <span>/</span> Rovlem lab</div>
+      <h1>Material progression</h1>
+    </div>
+    <button type="button" class="cw-button" data-action="workbench#reset">Reset fixture</button>
+  </header>
+  <div class="cw-status" role="status" aria-live="polite" data-workbench-target="status">Loading workbench…</div>
+  <div class="cw-grid">
+    <section class="cw-panel cw-graph-panel">
+      <header class="cw-panel-head"><h2>Dependency graph</h2><span data-workbench-target="summary"></span></header>
+      <div class="cw-graph-scroll" data-workbench-target="graph"></div>
+      <div class="cw-legend"><span><i class="cw-dot cw-process"></i> Process</span><span><i class="cw-dot cw-entity"></i> Entity</span><span><i class="cw-dot cw-isolated"></i> Unconnected</span></div>
+    </section>
+    <section class="cw-panel cw-inspector-panel">
+      <header class="cw-panel-head"><h2>Inspector</h2></header>
+      <div class="cw-inspector" data-workbench-target="inspector"><p>Select a node.</p></div>
+    </section>
+    <section class="cw-panel cw-coverage-panel">
+      <header class="cw-panel-head"><h2>Coverage</h2></header>
+      <div class="cw-table-scroll" data-workbench-target="coverage"></div>
+    </section>
+    <section class="cw-panel cw-audit-panel">
+      <header class="cw-panel-head"><h2>Progression audit</h2></header>
+      <div data-workbench-target="audit"></div>
+    </section>
+    <section class="cw-panel cw-source-panel">
+      <header class="cw-panel-head"><h2>Project source</h2><div class="cw-actions"><button type="button" class="cw-button" data-action="workbench#discard">Discard draft</button><button type="button" class="cw-button cw-primary" data-action="workbench#apply">Apply draft</button></div></header>
+      <label class="cw-sr" for="cw-source">Project DSL source</label>
+      <textarea id="cw-source" data-workbench-target="source" data-action="input->workbench#draftChanged" spellcheck="false" aria-label="Project DSL source"></textarea>
+    </section>
+    <section class="cw-panel cw-seed-panel">
+      <header class="cw-panel-head"><h2>Starting resources</h2><button type="button" class="cw-button" data-action="workbench#clearSeeds">Clear</button></header>
+      <div data-workbench-target="seeds"></div>
+    </section>
+  </div>
+</section>

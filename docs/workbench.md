@@ -39,9 +39,10 @@ persist them. Views without shared selection can still inspect a supplied
 node. Unknown selections and view state are rejected. JSON serialization
 preserves typed identity arrays.
 
-The workbench is headless: there is no browser renderer, Rails route, D3
-layout, drag/drop handler, or persistent selection store in this slice. The
-consumer can pass the graph panel data to Crucible::Charts.graph. The snapshot
+The core workbench remains headless. The optional inspector catalog supports
+local selection without extra projection calls. The initial Rails/Stimulus
+consumer is documented in [browser workbench](browser-workbench.md).
+Consumers can pass graph panel data to Crucible::Charts.graph. The snapshot
 does not contain executable presentation code or a second copy of writable
 project content.
 

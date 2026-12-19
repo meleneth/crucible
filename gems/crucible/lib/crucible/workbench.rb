@@ -77,7 +77,7 @@ module Crucible
 
     # Project the same immutable Source revision into linked view data. The
     # caller owns transient selections/seeds and can recompute without edits.
-    def snapshot(source, selections: {}, seeds: {})
+    def snapshot(source, selections: {}, seeds: {}, catalog: false)
       unless source.domain.equal?(domain)
         raise Invalid, "Workbench belongs to another domain"
       end
@@ -110,8 +110,12 @@ module Crucible
           state[:selection_key] = name if definition[:shared_selection]
           [id, state]
         end
-        [name, {projection: definition[:projection], selected: selected,
-                shared_selection: definition[:shared_selection], panels: panels}]
+        view = {projection: definition[:projection], selected: selected,
+                shared_selection: definition[:shared_selection], panels: panels}
+        if catalog && definition[:panels].values.any? { |panel| panel[:kind] == :content_inspector }
+          view[:inspectors] = graph.nodes.map { |key| {id: key, data: inspect_record(graph, key, report[:audit])} }
+        end
+        [name, view]
       end
       Crucible.freeze_tree({version: schema[:version], name: schema[:name], revision: source.revision, views: views})
     end

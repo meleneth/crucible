@@ -10,5 +10,9 @@ Rails.application.routes.draw do
   # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
 
   # Defines the root path route ("/")
-  root "rails/health#show"
+  get "workbench", to: "workbenches#show", as: :workbench
+  get "workbench/initial", to: "workbenches#initial", as: :workbench_initial
+  post "workbench/preview", to: "workbenches#preview", as: :workbench_preview
+  post "workbench/edit", to: "workbenches#edit", as: :workbench_edit
+  root "workbenches#show"
 end
