@@ -1,43 +1,75 @@
-# First browser workbench
+# Persistent browser workbench
 
-Open the backend root or /workbench. /up remains the health endpoint.
-This is a session-only preview of the synthetic Rovlem progression fixture.
-It is not persistent project storage, a full adapter for the real Rovlem
-runtime, or a multi-user authoring service.
+Open the backend root (/projects) and create a named project from the
+synthetic Rovlem progression fixture or an empty dataset. /workbench redirects
+to the project list. /up remains the health endpoint. The workbench renders
+a saved project using Rails, Hotwire/Stimulus, and a reusable JavaScript
+graph renderer. There is no dependency on Carbn or Ruby WASM for this slice.
 
-The Ruby core owns Source parsing, semantic validation, dependency graph,
-reachability, coverage, audit and workbench snapshots. An optional inspector
-catalog contains the existing inspector projection for every node in a view,
-so selecting graph nodes, coverage rows and audit findings requires no HTTP
-request. The catalog is deliberately bounded in the preview adapter (200
-records, 64 KiB source). Large projects will need lazy inspector projections.
+## Durable source authority
 
-Rails supplies a stateless JSON transport:
-- GET /workbench/initial provides the fixture and starting resources.
-- POST /workbench/preview validates supplied source and starting resources.
-- POST /workbench/edit accepts the same source, seeds, source revision and a
-  numeric edge-attribute or identity-rename operation.
+PostgreSQL's primary database stores two tables:
 
-The edit endpoint resolves the edge or identity against the submitted
-Source, validates its revision, and uses Source#edit or Source#rename. The
-revision is a guard relative to the supplied document, not a durable
-compare-and-swap against persisted storage. No Ruby project code is evaluated,
-no source is written to disk and no secondary graph record is persisted.
-CSRF protection remains enabled by Rails.
+- projects: identity, name, lab contract and timestamps.
+- project_revisions: project identity, monotonically increasing revision
+  number, immutable source bytes (UTF-8 text), SHA-256 digest, starting
+  resource identities, and creation time.
 
-The Stimulus controller delegates browser concerns to a reusable ES module:
-a directed SVG layout over the chart gem's validated graph specification,
-linked selection, numeric edit forms, identity rename, source draft editing,
-and seed selection. The audit categories are rendered from Ruby results,
-not recomputed in JavaScript. Graph layout ranks DAG nodes and displays
-cyclic/remaining nodes separately; it is not a semantic cycle detector or
-a complete graph-layout engine.
+Project source is authoritative. Every graph, inspector, coverage matrix and
+audit result is reconstructed by the Ruby core. Seed identities are persisted
+as analysis context, not a second copy of game content. ProjectWorkspace
+validates a candidate with the current lab grammar before appending it.
 
-The browser maintains the last valid source, draft and selection in memory.
-An invalid preview leaves the graph and draft intact; edits cannot target
-a stale graph while there is an unapplied draft. Reload/reset restores the
-fixture. Clearing or changing starting resources on a dirty draft stages
-that change until the next successful preview.
+The head is the highest numbered revision, not a separately writable graph
+or content table. A writer submits that revision's UUID as its expected head,
+distinct from the source digest used by Source's AST transactions. PostgreSQL
+serializes writes using a row lock on the project, and the head is re-read
+without the Rails query cache under that lock. The unique project/number
+constraint is an additional guard. This prevents stale overwrites even when
+only seeds have changed or source has returned to a historical digest. An
+identical source and seed save is a no-op. Normal application writes never
+modify or delete historical revisions.
+
+Revision history is available for every project. Restoring a historical
+revision validates it against the current lab and appends it as a new
+revision (or no-ops if already identical). Source export downloads the saved
+head as plain Ruby DSL text. No arbitrary Ruby source is evaluated.
+
+The development/production primary PostgreSQL volume is the durable storage.
+Run migrations before using the new routes. Do not remove the database
+volume. The existing generated Docker server entrypoint runs db:prepare
+when starting Rails. This does not replace database backups.
+
+## Transport
+
+- GET /projects presents project creation and loading.
+- GET /projects/:id/initial loads the current persisted revision and snapshot.
+- POST /projects/:id/save_source accepts source, seeds and expected_revision_id.
+- POST /projects/:id/edit_source accepts an expected_revision_id, source
+  digest and an AST edit operation. The server reads the saved source and
+  seeds; it never trusts client-submitted source for these edit operations.
+- GET /projects/:id/revisions browses history.
+- POST /projects/:id/revisions/:revision_id/restore restores to a new head.
+- GET /projects/:id/source exports the current source.
+
+A stale head returns HTTP 409 for JSON edits/saves. Invalid source/edits
+return 422 without appending a revision. CSRF protection remains enabled.
+No account authentication/authorization is implemented: this is intended
+for the private development/local instance, not an Internet-exposed
+multi-user authoring service.
+
+The Ruby core owns all semantic interpretation. Workbench snapshots include
+an optional inspector catalog so node, coverage and audit selection are local.
+The catalog is bounded (200 records, 64 KiB source) in the initial adapter;
+large projects will need lazy inspector projection. Source and seed changes
+use HTTP and commit immediately on successful validation.
+
+The browser keeps the last saved revision and an editable draft. Save source
+commits a validated draft; invalid drafts remain unsaved and the last saved
+projection stays visible. Reload saved explicitly discards draft text and
+loads the latest durable revision. Browser/Turbo navigation warns about
+unsaved drafts. A conflict leaves the draft intact for copying or merging.
+Selections are ephemeral; valid source and seeds survive reload/restart.
 
 ## Verification
 
@@ -45,24 +77,23 @@ From the repository root with Node available:
 
     node --test backend/spec/javascript/*_test.mjs
 
-In the existing Ruby test environment:
+In the existing Ruby/PostgreSQL test environment:
 
     cd backend
-    bundle exec rspec spec/requests/workbenches_spec.rb
+    bin/rails db:prepare
+    bundle exec rspec spec/models/project_revision_spec.rb spec/requests/workbenches_spec.rb
 
-Run the existing crucible gem tests as well. Node tests exercise layout,
-cycles, empty graphs, local selection, revision-bearing edit requests,
-draft error handling and staged seeds. Rails request specs cover the
-fixture endpoint, source-authoritative edit, rename, invalid source and
-stale revisions.
+Also run the existing Crucible gem suites. Node tests cover local selection,
+cycle/empty layout, revision-bearing edit requests, conflict and validation
+error handling, and staged seeds. Request/model specs cover project creation,
+reload, seed-only revision conflicts, source-authoritative edits, invalid
+source, rename, history/restoration, export, project isolation and immutable
+revisions.
 
-## Boundary / next
+## Next
 
-This is the first interactive renderer, not the intended final Ruby WASM /
-Carbn or D3 integration. No new external assets or runtime dependencies were
-added. Ruby computations currently use HTTP on edits and seed changes;
-selection alone remains local. Migrate the transport to native/WASM parity
-once a local client runtime is available, keeping the same source and snapshot
-contracts. D3 layout, compact member editing controls (the core transaction
-already exists), multiple views/labs, persisted source revisions, and richer
-affordance-driven field editors remain outstanding.
+Multiple lab contracts and grammar version migration, visual compact member
+editing, projects with multiple source files, Git-backed import/export,
+authorization, and larger catalog scaling remain future work. The current
+renderer uses local SVG layout rather than D3. Carbn and Ruby WASM are
+optional future consumers, not prerequisites for normal Rails/Hotwire.

@@ -1,0 +1,27 @@
+<% content_for :title, "Crucible — Revision #{@revision.number}" %>
+<section class="crucible-workbench">
+  <header class="cw-header">
+    <div><div class="cw-brand"><%= link_to @project.name, project_path(@project), class: "cw-link" %> <span>/</span> <%= link_to "Revision history", project_revisions_path(@project), class: "cw-link" %></div>
+      <h1>Revision <%= @revision.number %></h1></div>
+    <% if @revision.id != @head.id %>
+      <%= button_to "Restore as new revision", restore_project_revision_path(@project, @revision),
+        params: {expected_revision_id: @head.id}, class: "cw-button cw-primary",
+        form: {data: {turbo_confirm: "Restore this source and starting resources as a new revision?"}} %>
+    <% else %>
+      <span class="cw-pill cw-good">Current</span>
+    <% end %>
+  </header>
+  <div class="cw-grid">
+    <section class="cw-panel cw-source-panel">
+      <header class="cw-panel-head"><h2>Source</h2><span><%= @revision.source_digest.first(12) %></span></header>
+      <pre class="cw-revision-source"><%= @revision.source %></pre>
+    </section>
+    <section class="cw-panel cw-seed-panel">
+      <header class="cw-panel-head"><h2>Starting resources</h2></header>
+      <div>
+        <% if @revision.seeds.empty? %><p class="cw-muted">None</p><% end %>
+        <% @revision.seeds.each do |identity| %><p><%= identity.join(" / ") %></p><% end %>
+      </div>
+    </section>
+  </div>
+</section>

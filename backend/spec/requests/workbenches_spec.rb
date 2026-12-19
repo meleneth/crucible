@@ -1,54 +1,138 @@
 # frozen_string_literal: true
 require "rails_helper"
 
-RSpec.describe "Workbench preview", type: :request do
-  it "serves the browser shell and revision-bound initial fixture" do
-    get "/"
-    expect(response).to have_http_status(:ok)
-    expect(response.body).to include('data-controller="workbench"')
-    get "/workbench/initial"
-    expect(response).to have_http_status(:ok)
-    data = JSON.parse(response.body)
-    expect(data["source"]).to include("consumes :ore, 2")
-    expect(data["revision"]).to eq(Digest::SHA256.hexdigest(data["source"]))
-    expect(data["chart"]["nodes"]).to include(a_hash_including("id" => ["item", "tin"]))
-    expect(data["snapshot"]["views"]["materials"]["inspectors"]).not_to be_empty
+RSpec.describe "Persistent project workbench", type: :request do
+  def create_project(name: "My progression lab", starter: "fixture")
+    post "/projects", params: {project: {name: name, starter: starter}}
+    expect(response).to have_http_status(:see_other)
+    Project.find_by!(name: name)
   end
 
-  it "edits an attributed relationship through the source contract and reprojects" do
-    get "/workbench/initial"
-    data = JSON.parse(response.body)
+  def head(project)
+    get "/projects/#{project.id}/initial"
+    expect(response).to have_http_status(:ok)
+    JSON.parse(response.body)
+  end
+
+  it "creates distinct durable projects from a fixture or empty dataset" do
+    get "/"
+    expect(response.body).to include("New project")
+    a = create_project
+    b = create_project(name: "Blank", starter: "empty")
+    get "/projects/#{a.id}"
+    expect(response.body).to include('data-controller="workbench"', a.name)
+    data = head(a)
+    expect(data["source"]).to include("consumes :ore, 2")
+    expect(data["revision"]).to eq(Digest::SHA256.hexdigest(data["source"]))
+    expect(data["revision_id"]).to eq(a.head_revision.id)
+    expect(data["chart"]["nodes"]).to include(a_hash_including("id" => ["item", "tin"]))
+    expect(head(b)["source"]).to eq("")
+    expect(a.revisions.count).to eq(1)
+    expect(b.revisions.count).to eq(1)
+  end
+
+  it "persists source edits and reprojects from the saved revision" do
+    project = create_project
+    data = head(project)
     index = data["chart"]["edges"].index { |edge| edge["source"] == ["item", "ore"] }
-    post "/workbench/edit", params: {source: data["source"], seeds: data["seeds"], revision: data["revision"],
+    post "/projects/#{project.id}/edit_source", params: {source: "ignored client source",
+      expected_revision_id: data["revision_id"], revision: data["revision"],
       operation: {kind: "attribute", edge: index, attribute: "quantity", value: "3"}}, as: :json
     expect(response).to have_http_status(:ok)
     updated = JSON.parse(response.body)
     expect(updated["source"]).to eq(data["source"].sub("consumes :ore, 2", "consumes :ore, 3"))
     expect(updated["chart"]["edges"][index]["attributes"]["quantity"]).to eq(3)
-    expect(updated["revision"]).not_to eq(data["revision"])
-    get "/workbench/initial"
-    expect(JSON.parse(response.body)["source"]).to eq(data["source"])
+    expect(updated["revision_number"]).to eq(2)
+    expect(head(project)["source"]).to eq(updated["source"])
+    expect(project.revisions.find_by!(number: 1).source).to eq(data["source"])
   end
 
-  it "rejects invalid edits, stale revisions and executable source" do
-    get "/workbench/initial"
-    data = JSON.parse(response.body)
-    post "/workbench/edit", params: {source: data["source"], seeds: data["seeds"], revision: "stale",
+  it "persists raw source and seed context and prevents stale overwrites, even for identical source digests" do
+    project = create_project
+    first = head(project)
+    post "/projects/#{project.id}/save_source", params: {source: first["source"], seeds: [],
+      expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    second = JSON.parse(response.body)
+    expect(second["revision"]).to eq(first["revision"])
+    expect(second["revision_id"]).not_to eq(first["revision_id"])
+    expect(second["revision_number"]).to eq(2)
+    changed = first["source"].sub("consumes :ore, 2", "consumes :ore, 5")
+    post "/projects/#{project.id}/save_source", params: {source: changed, seeds: [],
+      expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(JSON.parse(response.body)["current_revision_id"]).to eq(second["revision_id"])
+    expect(project.revisions.count).to eq(2)
+    expect(head(project)["seeds"]).to eq([])
+    post "/projects/#{project.id}/save_source", params: {source: changed, seeds: [],
+      expected_revision_id: second["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(head(project)["source"]).to eq(changed)
+    expect(project.revisions.count).to eq(3)
+  end
+
+  it "rejects invalid source, stale edit tokens and invalid quantities without a revision" do
+    project = create_project
+    data = head(project)
+    post "/projects/#{project.id}/edit_source", params: {expected_revision_id: "stale", revision: data["revision"],
       operation: {kind: "rename", id: ["item", "ore"], value: "rich_ore"}}, as: :json
+    expect(response).to have_http_status(:conflict)
+    post "/projects/#{project.id}/save_source", params: {source: "system('echo bad')", seeds: [],
+      expected_revision_id: data["revision_id"]}, as: :json
     expect(response).to have_http_status(:unprocessable_entity)
-    post "/workbench/preview", params: {source: "system('echo bad')", seeds: []}, as: :json
+    index = data["chart"]["edges"].index { |edge| edge["source"] == ["item", "ore"] }
+    post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"], revision: data["revision"],
+      operation: {kind: "attribute", edge: index, attribute: "quantity", value: "0"}}, as: :json
     expect(response).to have_http_status(:unprocessable_entity)
+    expect(project.revisions.count).to eq(1)
   end
 
-  it "renames an existing identity and updates the transient starting-resource keys" do
-    get "/workbench/initial"
-    data = JSON.parse(response.body)
-    post "/workbench/edit", params: {source: data["source"], seeds: data["seeds"], revision: data["revision"],
+  it "renames existing identities, updates saved seed keys, and never edits the old revision" do
+    project = create_project
+    data = head(project)
+    post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"], revision: data["revision"],
       operation: {kind: "rename", id: ["item", "ore"], value: "rich_ore"}}, as: :json
     expect(response).to have_http_status(:ok)
-    updated = JSON.parse(response.body)
+    updated = head(project)
     expect(updated["source"]).to include("item :rich_ore do", "consumes :rich_ore, 2")
     expect(updated["seeds"]).to include(["item", "rich_ore"])
-    expect(updated["seeds"]).not_to include(["item", "ore"])
+    expect(project.revisions.find(data["revision_id"]).seeds).to include(["item", "ore"])
+  end
+
+  it "restores a historical snapshot as a new revision and exports the saved source" do
+    project = create_project
+    first = head(project)
+    post "/projects/#{project.id}/save_source", params: {source: "", seeds: [],
+      expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    second = JSON.parse(response.body)
+    get "/projects/#{project.id}/revisions"
+    expect(response.body).to include("Revision 1", "Revision 2")
+    post "/projects/#{project.id}/revisions/#{first["revision_id"]}/restore",
+      params: {expected_revision_id: second["revision_id"]}
+    expect(response).to have_http_status(:see_other)
+    third = head(project)
+    expect(third["source"]).to eq(first["source"])
+    expect(third["seeds"]).to eq(first["seeds"])
+    expect(third["revision_id"]).not_to eq(first["revision_id"])
+    expect(third["revision_number"]).to eq(3)
+    get "/projects/#{project.id}/source"
+    expect(response.body).to eq(first["source"])
+    expect(response.headers["Content-Disposition"]).to include("attachment")
+  end
+
+  it "does not create duplicate revisions for no-op saves or alter other projects" do
+    a = create_project
+    b = create_project(name: "Other")
+    first = head(a)
+    post "/projects/#{a.id}/save_source", params: {source: first["source"], seeds: first["seeds"],
+      expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(JSON.parse(response.body)["revision_id"]).to eq(first["revision_id"])
+    post "/projects/#{a.id}/save_source", params: {source: "", seeds: [],
+      expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(head(b)["source"]).to eq(first["source"])
+    expect(b.revisions.count).to eq(1)
   end
 end

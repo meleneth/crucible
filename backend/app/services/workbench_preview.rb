@@ -4,8 +4,8 @@ require "crucible"
 require "crucible/source"
 require "crucible/charts"
 
-# Stateless transport for the first authored lab. No record/graph is stored
-# separately from the submitted source, and no project Ruby is evaluated.
+# Pure validation and projection adapter for the first authored lab. The
+# ProjectWorkspace service owns persistence; no authored Ruby is evaluated.
 class WorkbenchPreview
   MAX_SOURCE_BYTES = 64 * 1024
   MAX_RECORDS = 200

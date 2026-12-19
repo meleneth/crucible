@@ -4,7 +4,7 @@ import { WorkbenchView } from "../../app/javascript/workbench_view.js"
 
 const iron = ["item", "iron"], tin = ["item", "tin"]
 function fixture(source = "old source") {
-  return {source, revision: "revision12345678", seeds: [iron],
+  return {source, revision: "revision12345678", revision_id: "stored-id", revision_number: 1, seeds: [iron],
     chart: {nodes: [{id: iron, focused: true}, {id: tin, focused: true}], edges: []}}
 }
 function setup() {
@@ -12,16 +12,16 @@ function setup() {
   const source = {dataset: {workbenchTarget: "source"}, value: ""}
   const root = {querySelectorAll(selector) {return selector === "[data-workbench-target]" ? [status, source] : []}, setAttribute() {}}
   const calls = []
-  let fail = false
+  let failure = null
   const fetcher = async (url, request) => {
     const body = request.body && JSON.parse(request.body)
     calls.push({url, body})
-    return {ok: !fail, json: async () => fail ? {error: "Invalid source"} : fixture(body?.source)}
+    return {ok: !failure, json: async () => failure ? {error: failure} : fixture(body?.source)}
   }
   const view = new WorkbenchView(root, {initial: "/initial", preview: "/preview", edit: "/edit"}, fetcher)
   view.render = () => {}
   view.renderSeeds = () => {}
-  return {view, status, source, calls, reject: () => {fail = true}}
+  return {view, status, source, calls, reject: (message = "Invalid source") => {failure = message}}
 }
 globalThis.document = {querySelector() {return null}}
 
@@ -34,7 +34,7 @@ test("selection is local and edits carry the source revision", async () => {
   const operation = {kind: "attribute", edge: 0, attribute: "quantity", value: "4"}
   await view.edit(operation)
   assert.equal(calls[1].url, "/edit")
-  assert.deepEqual(calls[1].body, {source: "old source", seeds: [iron], revision: "revision12345678", operation})
+  assert.deepEqual(calls[1].body, {expected_revision_id: "stored-id", revision: "revision12345678", operation})
 })
 
 test("dirty source cannot be edited through stale graph and failed preview preserves draft", async () => {
@@ -54,6 +54,18 @@ test("dirty source cannot be edited through stale graph and failed preview prese
   assert.equal(source.value, "old source")
 })
 
+test("conflict preserves local draft and saved revision identity", async () => {
+  const {view, source, status, calls, reject} = setup()
+  await view.reset()
+  source.value = "my draft"
+  reject("Project changed elsewhere")
+  await view.apply()
+  assert.equal(calls[1].body.expected_revision_id, "stored-id")
+  assert.equal(source.value, "my draft")
+  assert.equal(status.textContent, "Project changed elsewhere")
+  assert.equal(view.data.revision_id, "stored-id")
+})
+
 test("seed changes while dirty are staged until source preview", async () => {
   const {view, source, calls} = setup()
   await view.reset()
@@ -61,6 +73,6 @@ test("seed changes while dirty are staged until source preview", async () => {
   view.changeSeeds([tin])
   assert.equal(calls.length, 1)
   await view.apply()
-  assert.deepEqual(calls[1].body, {source: "new source", seeds: [tin]})
+  assert.deepEqual(calls[1].body, {source: "new source", seeds: [tin], expected_revision_id: "stored-id"})
   assert.equal(view.dirty, false)
 })

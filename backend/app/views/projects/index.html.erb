@@ -1,0 +1,40 @@
+<% content_for :title, "Crucible — Projects" %>
+<section class="crucible-workbench">
+  <header class="cw-header">
+    <div><div class="cw-brand">Crucible</div><h1>Projects</h1></div>
+  </header>
+  <% if flash[:alert] %><p class="cw-status cw-error" role="alert"><%= flash[:alert] %></p><% end %>
+  <div class="cw-project-grid">
+    <section class="cw-panel">
+      <header class="cw-panel-head"><h2>Saved projects</h2></header>
+      <% if @projects.empty? %>
+        <p class="cw-inspector cw-muted">No projects yet. Create a project from a lab fixture or an empty dataset.</p>
+      <% else %>
+        <div class="cw-table-scroll">
+          <table class="cw-table">
+            <thead><tr><th>Name</th><th>Lab</th><th>Last saved</th></tr></thead>
+            <tbody>
+              <% @projects.each do |project| %>
+                <tr>
+                  <td><%= link_to project.name, project_path(project), class: "cw-link" %></td>
+                  <td>Rovlem progression</td>
+                  <td><%= l(project.updated_at, format: :short) %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    </section>
+    <section class="cw-panel">
+      <header class="cw-panel-head"><h2>New project</h2></header>
+      <%= form_with url: projects_path, scope: :project, class: "cw-project-form" do |form| %>
+        <%= form.label :name, "Project name" %>
+        <%= form.text_field :name, value: @project_name, required: true, maxlength: 120, placeholder: "My progression lab" %>
+        <%= form.label :starter, "Starting dataset" %>
+        <%= form.select :starter, [["Rovlem example", "fixture"], ["Empty Rovlem dataset", "empty"]], selected: @starter || "fixture" %>
+        <%= form.submit "Create project", class: "cw-button cw-primary" %>
+      <% end %>
+    </section>
+  </div>
+</section>

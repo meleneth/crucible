@@ -1,16 +1,21 @@
-<% content_for :title, "Crucible — Material progression" %>
+<% content_for :title, "Crucible — #{@project.name}" %>
 <section class="crucible-workbench"
   data-controller="workbench"
-  data-workbench-initial-url-value="<%= workbench_initial_path %>"
-  data-workbench-preview-url-value="<%= workbench_preview_path %>"
-  data-workbench-edit-url-value="<%= workbench_edit_path %>">
+  data-workbench-initial-url-value="<%= initial_project_path(@project) %>"
+  data-workbench-preview-url-value="<%= save_source_project_path(@project) %>"
+  data-workbench-edit-url-value="<%= edit_source_project_path(@project) %>">
   <header class="cw-header">
     <div>
-      <div class="cw-brand">Crucible <span>/</span> Rovlem lab</div>
-      <h1>Material progression</h1>
+      <div class="cw-brand"><%= link_to "Projects", projects_path, class: "cw-link" %> <span>/</span> Rovlem lab · Material progression</div>
+      <h1><%= @project.name %></h1>
     </div>
-    <button type="button" class="cw-button" data-action="workbench#reset">Reset fixture</button>
+    <div class="cw-actions">
+      <%= link_to "Revision history", project_revisions_path(@project), class: "cw-button" %>
+      <%= link_to "Export source", source_project_path(@project), class: "cw-button", data: {turbo: false} %>
+      <button type="button" class="cw-button" data-action="workbench#reset">Reload saved</button>
+    </div>
   </header>
+  <% if flash[:notice] %><p class="cw-status"><%= flash[:notice] %></p><% end %>
   <div class="cw-status" role="status" aria-live="polite" data-workbench-target="status">Loading workbench…</div>
   <div class="cw-grid">
     <section class="cw-panel cw-graph-panel">
@@ -31,7 +36,7 @@
       <div data-workbench-target="audit"></div>
     </section>
     <section class="cw-panel cw-source-panel">
-      <header class="cw-panel-head"><h2>Project source</h2><div class="cw-actions"><button type="button" class="cw-button" data-action="workbench#discard">Discard draft</button><button type="button" class="cw-button cw-primary" data-action="workbench#apply">Apply draft</button></div></header>
+      <header class="cw-panel-head"><h2>Project source</h2><div class="cw-actions"><button type="button" class="cw-button" data-action="workbench#discard">Discard draft</button><button type="button" class="cw-button cw-primary" data-action="workbench#apply">Save source</button></div></header>
       <label class="cw-sr" for="cw-source">Project DSL source</label>
       <textarea id="cw-source" data-workbench-target="source" data-action="input->workbench#draftChanged" spellcheck="false" aria-label="Project DSL source"></textarea>
     </section>

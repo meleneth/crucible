@@ -56,7 +56,7 @@ output directory on each run.
 
 No OpenTelemetry stack or Kubernetes resources in the initial scaffold. No GitHub Actions; GitLab CI only.
 
-Open the development backend at `/` or `/workbench` for the stateless progression preview. See [browser workbench](docs/browser-workbench.md) for its current transport and verification commands.
+Open the development backend at `/` to create and load durable progression projects. See [browser workbench](docs/browser-workbench.md) for persistence, transport and verification commands.
 
 See [workbench contracts](docs/workbench.md) for linked presentation projections and structural compact-member edits.
 
@@ -69,7 +69,7 @@ See [architecture](docs/architecture.md) and [chart DSL proposal](docs/charts.md
 ## Local cluster
 
 Run `bin/deploy-devastation` from a clean commit to publish the Rails image to
-the local registry and deploy it to `kind-devastation`. The root opens the progression workbench; `/up` remains the Rails health endpoint. The script checks
+the local registry and deploy it to `kind-devastation`. The root opens the project library; `/up` remains the Rails health endpoint. The script checks
 `crucible.deva.station` over HTTPS when the edge certificate is installed.
 
 The host needs Devastation DNS and Istio registration at `172.30.42.106`,

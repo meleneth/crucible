@@ -9,10 +9,17 @@ Rails.application.routes.draw do
   # get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
   # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
 
-  # Defines the root path route ("/")
-  get "workbench", to: "workbenches#show", as: :workbench
-  get "workbench/initial", to: "workbenches#initial", as: :workbench_initial
-  post "workbench/preview", to: "workbenches#preview", as: :workbench_preview
-  post "workbench/edit", to: "workbenches#edit", as: :workbench_edit
-  root "workbenches#show"
+  resources :projects, only: %i[index create show] do
+    member do
+      get :initial, to: "workbenches#initial"
+      post :save_source, to: "workbenches#save"
+      post :edit_source, to: "workbenches#edit"
+      get :source
+    end
+    resources :revisions, controller: "project_revisions", only: %i[index show] do
+      post :restore, on: :member
+    end
+  end
+  get "workbench", to: redirect("/projects")
+  root "projects#index"
 end

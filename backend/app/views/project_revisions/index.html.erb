@@ -1,0 +1,27 @@
+<% content_for :title, "Crucible — #{@project.name} revisions" %>
+<section class="crucible-workbench">
+  <header class="cw-header">
+    <div><div class="cw-brand"><%= link_to "Projects", projects_path, class: "cw-link" %> <span>/</span> <%= link_to @project.name, project_path(@project), class: "cw-link" %></div>
+      <h1>Revision history</h1></div>
+    <%= link_to "Back to workbench", project_path(@project), class: "cw-button" %>
+  </header>
+  <% if flash[:alert] %><p class="cw-status cw-error" role="alert"><%= flash[:alert] %></p><% end %>
+  <section class="cw-panel">
+    <header class="cw-panel-head"><h2>Saved revisions</h2><span>Current revision <%= @head.number %></span></header>
+    <div class="cw-table-scroll">
+      <table class="cw-table">
+        <thead><tr><th>Revision</th><th>Source digest</th><th>Saved</th><th></th></tr></thead>
+        <tbody>
+          <% @revisions.each do |revision| %>
+            <tr>
+              <td><%= link_to "Revision #{revision.number}", project_revision_path(@project, revision), class: "cw-link" %></td>
+              <td><code><%= revision.source_digest.first(12) %></code></td>
+              <td><%= l(revision.created_at, format: :short) %></td>
+              <td><% if revision.id == @head.id %><span class="cw-pill cw-good">Current</span><% end %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>

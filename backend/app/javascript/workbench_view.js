@@ -125,7 +125,7 @@ export class WorkbenchView {
           result.chart.edges.some(edge => same(edge.target, node.id)))?.id || result.chart.nodes[0]?.id || null
       }
       this.render()
-      this.status("Source revision " + result.revision.slice(0, 10) + " · Valid projection · Session only")
+      this.status("Saved revision " + result.revision_number + " · " + result.revision.slice(0, 10))
     } catch (error) {
       if (!this.disposed && error.name !== "AbortError") this.status(error.message || "Unable to update projection", true)
     } finally {
@@ -135,18 +135,18 @@ export class WorkbenchView {
   reset() { return this.request(this.urls.initial, undefined, () => { this.selected = null }) }
   apply() {
     if (!this.data) return
-    return this.request(this.urls.preview, { source: this.targets.source.value, seeds: this.pendingSeeds ?? this.data.seeds })
+    return this.request(this.urls.preview, { source: this.targets.source.value, seeds: this.pendingSeeds ?? this.data.seeds, expected_revision_id: this.data.revision_id })
   }
   discard() {
     if (!this.data || this.busy) return
     this.targets.source.value = this.data.source
     this.pendingSeeds = null
     this.renderSeeds()
-    this.status("Source revision " + this.data.revision.slice(0, 10) + " · Draft discarded")
+    this.status("Saved revision " + this.data.revision_number + " · Draft discarded")
   }
   draftChanged() {
     if (this.dirty) this.status("Unapplied draft · Graph shows the last valid revision")
-    else if (this.data) this.status("Source revision " + this.data.revision.slice(0, 10) + " · Valid projection")
+    else if (this.data) this.status("Saved revision " + this.data.revision_number + " · " + this.data.revision.slice(0, 10))
   }
   changeSeeds(seeds) {
     if (!this.data || this.busy) return
@@ -156,12 +156,11 @@ export class WorkbenchView {
       this.draftChanged()
       return
     }
-    return this.request(this.urls.preview, { source: this.data.source, seeds })
+    return this.request(this.urls.preview, { source: this.data.source, seeds, expected_revision_id: this.data.revision_id })
   }
   edit(operation, after) {
     if (this.dirty) { this.status("Apply or discard the draft before editing the current projection.", true); return }
-    return this.request(this.urls.edit, { source: this.data.source, seeds: this.data.seeds,
-      revision: this.data.revision, operation }, after)
+    return this.request(this.urls.edit, { expected_revision_id: this.data.revision_id, revision: this.data.revision, operation }, after)
   }
   select(id, focusGraph = false) {
     if (!this.data || this.busy) return

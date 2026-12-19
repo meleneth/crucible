@@ -1,19 +1,24 @@
 # frozen_string_literal: true
 
 class WorkbenchesController < ApplicationController
+  before_action :load_project
+  before_action { response.headers["Cache-Control"] = "no-store" }
+
   rescue_from Crucible::Invalid do |error|
     render json: {error: error.message}, status: :unprocessable_entity
   end
 
-  def show
+  rescue_from ProjectWorkspace::Conflict do |error|
+    render json: {error: error.message, current_revision_id: error.current_revision_id}, status: :conflict
   end
 
   def initial
-    render json: WorkbenchPreview.new.initial
+    render json: ProjectWorkspace.new(@project).load
   end
 
-  def preview
-    render json: WorkbenchPreview.new.preview(source: params[:source], seeds: params[:seeds])
+  def save
+    render json: ProjectWorkspace.new(@project).save(source: params[:source], seeds: params[:seeds],
+      expected_revision_id: params[:expected_revision_id])
   end
 
   def edit
@@ -21,7 +26,13 @@ class WorkbenchesController < ApplicationController
     unless operation.is_a?(ActionController::Parameters)
       raise Crucible::Invalid, "Expected edit operation"
     end
-    render json: WorkbenchPreview.new.edit(source: params[:source], seeds: params[:seeds],
-      revision: params[:revision], operation: operation)
+    render json: ProjectWorkspace.new(@project).edit(operation: operation,
+      source_revision: params[:revision], expected_revision_id: params[:expected_revision_id])
+  end
+
+  private
+
+  def load_project
+    @project = Project.find(params[:id])
   end
 end
