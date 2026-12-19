@@ -51,9 +51,14 @@ done
 
 terraform -chdir=deploy apply -input=false -auto-approve -var="image=$image"
 "${app[@]}" rollout status deployment/crucible --timeout=180s
-scheme=http
-if [[ -n "$("${k[@]}" -n istio-system get secret crucible-tls --ignore-not-found -o name)" ]]; then
-  scheme=https
+redirect=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code} %{redirect_url}' "http://$host/up")
+if [[ $redirect != 30[1278]" https://$host/up" ]]; then
+  echo "Expected HTTP to redirect to https://$host/up, got $redirect" >&2
+  exit 1
 fi
-curl -fsS --max-time 10 --retry 10 --retry-all-errors --retry-delay 2 "$scheme://$host/up" >/dev/null
-echo "Deployed $revision to $scheme://$host/"
+status=$(curl -fsS --max-time 10 --retry 10 --retry-all-errors --retry-delay 2 -o /dev/null -w '%{http_code}' "https://$host/up")
+if [[ $status != 200 ]]; then
+  echo "HTTPS health check returned $status" >&2
+  exit 1
+fi
+echo "Deployed $revision to https://$host/"

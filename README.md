@@ -69,8 +69,9 @@ See [architecture](docs/architecture.md) and [chart DSL proposal](docs/charts.md
 ## Local cluster
 
 Run `bin/deploy-devastation` from a clean commit to publish the Rails image to
-the local registry and deploy it to `kind-devastation`. The root opens the project library; `/up` remains the Rails health endpoint. The script checks
-`crucible.deva.station` over HTTPS when the edge certificate is installed.
+the local registry and deploy it to `kind-devastation`. The root opens the project library.
+Deployment succeeds only when HTTP redirects to `https://crucible.deva.station/up`
+and the Rails health endpoint returns 200 over trusted HTTPS.
 
 The host needs Devastation DNS and Istio registration at `172.30.42.106`,
 Docker, kubectl, Terraform and the sibling `../cluster-ops` checkout (override
