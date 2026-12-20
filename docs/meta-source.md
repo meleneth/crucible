@@ -82,3 +82,42 @@ this change. Rebuild the backend and WASM assets together after migration.
 
 Run the core and chart gem suites, Rails request/model suites, Node tests,
 and the packaged native/WASM parity smoke before deploying.
+
+
+## Self-describing authoring language
+
+The Meta-DSL editor is bootstrapped through ordinary Crucible authored data.
+`Crucible::MetaLanguage::CONTRACT_SOURCE` defines the language-design domain
+(contexts, declarations and argument slots), and
+`DESCRIPTION_SOURCE` is its project DSL. The generic structured editor
+projects that validated workspace into declaration menus and argument forms.
+A "Meta-language design" starter opens the same domain and dataset in
+Crucible itself for inspection and experimentation.
+
+The trusted compiler kernel still owns the closed dispatch whitelist.
+The language projection checks its context/token/child-scope declarations
+against that kernel. A project cannot change the compiler's trusted methods
+by editing its own meta-DSL; promoting changes to the bootstrap language
+requires a reviewed code change.
+
+MetaDocument is the shared restricted Prism syntax editor. Its tree nodes
+contain revision-local paths, literal arguments, keyword arguments and
+children. Insert, replace and remove operations require the matching source
+digest, patch source bytes, then reparse. Header replacements are deliberately
+conservative around multi-line headers and comments. Insertion and removal
+require standalone declaration boundaries. Raw source remains available
+for ambiguous layouts.
+
+The editor's draft transport is pure: the Ruby WASM worker runs the same
+MetaDocument operations as the Rails POST /projects/:id/meta_draft fallback.
+An intermediate structurally valid draft may fail semantic compilation,
+allowing multiple related declarations to be changed before a workspace
+save. Neither inspection nor an AST transform appends a project revision.
+The existing full contract + project source save validates and persists
+both documents atomically. No new persistence tables are needed.
+
+Current editor primitives support symbols, boolean choices, numeric
+literals, general Ruby literals, maps, variadic arguments and optional
+keywords. Cross-reference-aware choice providers and nested map/list
+editors remain future affordances. The structured tree is limited to
+1024 declarations within the existing meta-source byte limit.

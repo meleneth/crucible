@@ -39,11 +39,13 @@ export class ProjectionClient {
     if (!regions) throw new Error("Unknown presentation signal " + signal)
     return regions
   }
-  preview(payload, signal) {
+  preview(payload, signal) { return this.enqueue("preview", payload, signal) }
+  meta(payload, signal) { return this.enqueue("meta", payload, signal) }
+  enqueue(type, payload, signal) {
     if (this.closed) return Promise.reject(new Error("Ruby worker closed"))
     if (signal?.aborted) return Promise.reject(new DOMException("Superseded", "AbortError"))
     return new Promise((resolve, reject) => {
-      const job = {id: ++this.serial, payload, resolve, reject, aborted: false}
+      const job = {id: ++this.serial, type, payload, resolve, reject, aborted: false}
       const abort = () => {
         job.aborted = true
         job.cleanup()
@@ -63,7 +65,7 @@ export class ProjectionClient {
     this.active = this.pending
     this.pending = null
     try {
-      this.worker.postMessage({type: "preview", id: this.active.id, payload: this.active.payload})
+      this.worker.postMessage({type: this.active.type, id: this.active.id, payload: this.active.payload})
     } catch (error) {
       this.close(error)
     }

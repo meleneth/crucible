@@ -143,3 +143,9 @@ a.cw-button { text-decoration: none; }
 .cw-progression-links .cw-muted { margin: 0; }
 .cw-progression-detail summary { cursor: pointer; font-weight: 600; font-size: 13px; }
 .cw-progression-detail > .cw-link { margin-top: 6px; }
+
+.cw-meta-tree { max-height: 30vh; overflow: auto; border-bottom: 2px solid var(--cw-border); padding: 8px 0; }
+.cw-meta-node { padding-left: 12px; border-left: 1px solid var(--cw-border); }
+.cw-meta-node button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.cw-meta-node button[aria-pressed="true"] { font-weight: 700; text-decoration: underline; }
+.cw-meta-detail { display: grid; gap: 10px; padding-top: 12px; }

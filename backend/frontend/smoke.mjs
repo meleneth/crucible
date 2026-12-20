@@ -30,6 +30,13 @@ assert.equal(trivia.ok, true)
 assert.deepEqual(trivia.regions, [])
 assert.equal(session.preview({source: 'system("echo never")', seeds: []}).ok, false)
 assert.ok(session.regions.selection.includes("inspector"))
+const editor = session.meta({source: "domain :incomplete do\nend\n"})
+assert.equal(editor.ok, true)
+const edited = session.meta({source: editor.editor.source, expected_revision: editor.editor.revision,
+  operation: {kind: "insert", path: [0], token: "definition", arguments: [":item"]}})
+assert.equal(edited.ok, true)
+assert.ok(edited.editor.source.includes("definition :item do"))
+assert.equal(session.meta({source: "system('no')"}).ok, false)
 console.log("WASM semantic smoke passed; Prism " + session.prism)
 
 if (process.argv[3]) {

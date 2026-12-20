@@ -55,6 +55,10 @@ export async function createSession() {
   return {
     regions,
     prism: vm.eval("Prism::VERSION").toString(),
+    meta(payload) {
+      const data = vm.wrap(JSON.stringify(payload))
+      return JSON.parse(projection.call("meta_json", data.call("to_s")).toString())
+    },
     preview(payload) {
       const data = vm.wrap(JSON.stringify(payload))
       return JSON.parse(projection.call("preview_json", data.call("to_s")).toString())

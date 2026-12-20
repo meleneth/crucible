@@ -8,6 +8,7 @@
   data-workbench-initial-url-value="<%= initial_project_path(@project) %>"
   data-workbench-preview-url-value="<%= save_source_project_path(@project) %>"
   data-workbench-draft-url-value="<%= preview_source_project_path(@project) %>"
+  data-workbench-meta-url-value="<%= meta_draft_project_path(@project) %>"
   data-workbench-edit-url-value="<%= edit_source_project_path(@project) %>">
   <header class="cw-header">
     <div>
@@ -86,6 +87,10 @@
           <header class="cw-panel-head"><h2>Meta-DSL source</h2><div class="cw-actions"><%= render RetroUI::Rails::ButtonComponent.new(label: "Discard draft", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#discard"}}) %><%= render RetroUI::Rails::ButtonComponent.new(label: "Save workspace", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", data: {action: "workbench#apply"}}) %></div></header>
           <%= render RetroUI::Rails::LabelComponent.new(text: "Vocabulary, domain, grammar, affordances and workbench", for_id: "cw-meta-source") %>
           <%= render RetroUI::Rails::TextareaComponent.new(html_options: {id: "cw-meta-source", class: "cw-meta-source", data: {workbench_target: "metaSource", action: "input->workbench#draftChanged"}, spellcheck: "false", aria: {label: "Meta-DSL source"}}) %>
+        <% end %>
+        <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel"}) do %>
+          <header class="cw-panel-head"><h2>Structured Meta-DSL</h2></header>
+          <div class="cw-content" data-workbench-target="metaEditor"></div>
         <% end %>
         <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel"}) do %>
           <header class="cw-panel-head"><h2>Compiled contract</h2></header>

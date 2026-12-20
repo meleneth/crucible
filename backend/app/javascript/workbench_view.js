@@ -84,6 +84,8 @@ export class WorkbenchView {
     this.disposed = false
     this.draftEpoch = 0
     this.draftProjection = null
+    this.metaEditor = null
+    this.metaPath = []
   }
 
   widget(name, text, cls) {
@@ -148,6 +150,8 @@ export class WorkbenchView {
       this.pendingSeeds = null
       this.targets.source.value = result.source
       this.targets.metaSource.value = result.meta_source
+      this.metaEditor = result.meta_editor
+      this.metaPath = []
       if (after) after(result)
       this.reconcileView()
       this.render()
@@ -169,6 +173,8 @@ export class WorkbenchView {
     this.draftProjection = null
     this.targets.source.value = this.data.source
     this.targets.metaSource.value = this.data.meta_source
+    this.metaEditor = this.data.meta_editor
+    this.metaPath = []
     this.pendingSeeds = null
     this.render()
     this.status("Saved revision " + this.data.revision_number + " · Draft discarded")
@@ -181,6 +187,7 @@ export class WorkbenchView {
   draftChanged() {
     if (!this.data || this.busy || this.disposed) return
     this.cancelDraft()
+    if (this.targets.metaEditor && this.metaEditor?.source !== this.targets.metaSource.value) this.renderMetaEditor()
     if (!this.dirty) {
       if (this.draftProjection) { this.draftProjection = null; this.render() }
       this.status("Saved revision " + this.data.revision_number + " · " + this.data.revision.slice(0, 10))
@@ -358,9 +365,184 @@ export class WorkbenchView {
       if (previousView !== this.viewName || this.layoutKey !== nextLayout) regions = ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds"]
       this.layoutKey = nextLayout
       this.renderMetaSummary()
+      this.renderMetaEditor()
       this.renderAnalysisLayout()
     }
     for (const region of regions) this["render" + region[0].toUpperCase() + region.slice(1)]()
+  }
+  async metaAction(operation) {
+    if (!this.data || this.busy || this.disposed) return
+    const source = this.targets.metaSource.value
+    if (operation && this.metaEditor?.source !== source) return
+    const payload = {source, operation, expected_revision: this.metaEditor?.revision}
+    this.cancelDraft()
+    const abort = new AbortController()
+    this.abort = abort
+    this.setBusy(true)
+    let result
+    try {
+      if (this.reactivity?.meta) {
+        try { result = await this.reactivity.meta(payload, abort.signal) }
+        catch (error) {
+          if (error.name === "AbortError" || this.disposed) return
+          console.warn("Local meta editor failed; using Rails", error)
+        }
+      }
+      if (!result) {
+        const headers = {Accept: "application/json", "Content-Type": "application/json"}
+        const token = document.querySelector('meta[name="csrf-token"]')?.content
+        if (token) headers["X-CSRF-Token"] = token
+        const response = await this.fetcher(this.urls.meta, {method: "POST", headers,
+          credentials: "same-origin", signal: abort.signal, body: JSON.stringify(payload)})
+        result = await response.json()
+        if (!response.ok && result.ok !== false) throw new Error(result.error || "Meta editor failed")
+      }
+      if (this.disposed || source !== this.targets.metaSource.value) return
+      if (!result.ok) { this.status(result.error, true); return }
+      this.metaEditor = result.editor
+      if (operation?.kind === "remove") this.metaPath = operation.path.slice(0, -1)
+      if (operation?.kind === "insert") this.metaPath = operation.path
+      this.targets.metaSource.value = result.editor.source
+      this.renderMetaEditor()
+    } catch (error) {
+      if (!this.disposed && error.name !== "AbortError") this.status(error.message || "Meta editor failed", true)
+    } finally {
+      if (!this.disposed) {
+        this.setBusy(false)
+        if (result?.ok) this.draftChanged()
+      }
+    }
+  }
+  metaNode(path) {
+    let children = this.metaEditor?.tree || [], node = null
+    for (const index of path) {
+      node = children[index]
+      if (!node) return null
+      children = node.children
+    }
+    return node
+  }
+  metaLiteralInput(descriptor, value = "") {
+    let input
+    if (descriptor.format === "boolean") {
+      input = this.widget("select")
+      input.append(new Option("Not supplied", ""), new Option("True", "true"), new Option("False", "false"))
+    } else {
+      input = this.widget("input")
+      input.placeholder = {symbol: ":name", hash: "{field: :type}", number: "1", literal: "Ruby literal"}[descriptor.format] || "Ruby literal"
+    }
+    input.required = descriptor.required === true
+    input.value = value
+    input.setAttribute("aria-label", title(descriptor.token))
+    return input
+  }
+  metaForm(container, spec, node, onSubmit, label) {
+    const form = html("form", undefined, "cw-create-form")
+    const positionals = [], existing = node?.arguments || []
+    let offset = 0
+    const addInput = (descriptor, value, parent = form) => {
+      const input = this.metaLiteralInput(descriptor, value)
+      parent.append(this.widget("label", title(descriptor.token)), input)
+      positionals.push(input)
+      return input
+    }
+    for (const descriptor of spec.positional) {
+      if (!descriptor.variadic) {
+        addInput(descriptor, existing[offset++] || "")
+        continue
+      }
+      const group = html("div", undefined, "cw-create-form")
+      form.append(group)
+      const add = value => {
+        const row = html("div", undefined, "cw-inline-form")
+        const input = addInput({...descriptor, required: true}, value, row)
+        const remove = this.button("Remove", () => {
+          positionals.splice(positionals.indexOf(input), 1); row.remove()
+        }, "cw-button")
+        remove.type = "button"; row.append(remove); group.append(row)
+      }
+      const rest = existing.slice(offset)
+      if (rest.length) rest.forEach(add)
+      else if (descriptor.required) add("")
+      offset = existing.length
+      const more = this.button("Add " + title(descriptor.token), () => add(""), "cw-button")
+      more.type = "button"; form.append(more)
+    }
+    existing.slice(offset).forEach((value, i) => addInput({token: "argument_" + (offset + i + 1), format: "literal"}, value))
+    const keywords = new Map()
+    const descriptors = [...spec.keywords]
+    for (const name of Object.keys(node?.keywords || {})) {
+      if (!descriptors.some(item => item.token === name)) descriptors.push({token: name, format: "literal"})
+    }
+    for (const descriptor of descriptors) {
+      const input = this.metaLiteralInput(descriptor, node?.keywords?.[descriptor.token] || "")
+      keywords.set(descriptor.token, input)
+      form.append(this.widget("label", title(descriptor.token) + ":"), input)
+    }
+    const submit = this.widget("primary", label); submit.type = "submit"; form.append(submit)
+    form.addEventListener("submit", event => {
+      event.preventDefault()
+      onSubmit({arguments: positionals.map(input => input.value).filter(value => value !== ""),
+        keywords: Object.fromEntries([...keywords].filter(([, input]) => input.value !== "").map(([name, input]) => [name, input.value]))})
+    })
+    container.append(form)
+  }
+  renderMetaEditor() {
+    const el = this.targets.metaEditor
+    if (!el) return
+    const projected = this.projection?.meta_editor
+    if (projected?.source === this.targets.metaSource.value) this.metaEditor = projected
+    el.replaceChildren()
+    const refresh = this.button("Inspect current draft", () => this.metaAction(), "cw-button")
+    el.append(refresh)
+    if (!this.metaEditor || this.metaEditor.source !== this.targets.metaSource.value) {
+      el.append(html("p", "The source draft changed. Inspect it before applying structured edits.", "cw-muted"))
+      return
+    }
+    const language = this.metaEditor.language.contexts
+    const tree = html("div", undefined, "cw-meta-tree")
+    const choose = path => { this.metaPath = path; this.renderMetaEditor() }
+    tree.append(this.button("Workspace", () => choose([]), "cw-link"))
+    const visit = (nodes, container) => {
+      for (const node of nodes) {
+        const group = html("div", undefined, "cw-meta-node")
+        const caption = node.token + (node.arguments.length ? " " + node.arguments.join(", ") : "")
+        const button = this.button(caption, () => choose(node.path), "cw-link")
+        button.setAttribute("aria-pressed", String(same(node.path, this.metaPath)))
+        group.append(button)
+        if (node.children.length) visit(node.children, group)
+        container.append(group)
+      }
+    }
+    visit(this.metaEditor.tree, tree); el.append(tree)
+    let node = this.metaNode(this.metaPath)
+    if (this.metaPath.length && !node) {this.metaPath = []; node = null}
+    const detail = html("div", undefined, "cw-meta-detail")
+    let childContext = "root"
+    if (node) {
+      const spec = language[node.context].declarations[node.token]
+      childContext = spec.child
+      detail.append(html("h3", title(node.token)), html("p", "Line " + node.line, "cw-muted"))
+      this.metaForm(detail, spec, node, values => this.metaAction({kind: "replace", path: node.path, ...values}), "Apply to draft")
+      detail.append(this.button("Remove declaration", () => {
+        if (window.confirm("Remove this declaration and its children from the draft?")) this.metaAction({kind: "remove", path: node.path})
+      }, "cw-button cw-danger"))
+    }
+    if (childContext) {
+      const choices = Object.values(language[childContext].declarations)
+      const select = this.widget("select")
+      select.setAttribute("aria-label", "New declaration kind")
+      choices.forEach(spec => select.append(new Option(title(spec.token), spec.token)))
+      const fields = html("div")
+      const render = () => {
+        fields.replaceChildren()
+        const kind = choices.find(spec => spec.token === select.value)
+        if (kind) this.metaForm(fields, kind, null, values => this.metaAction({kind: "insert", path: this.metaPath, token: kind.token, ...values}), "Insert declaration")
+      }
+      detail.append(html("h3", "Add declaration"), select, fields)
+      select.addEventListener("change", render); render()
+    }
+    el.append(detail)
   }
   renderMetaSummary() {
     const el = this.targets.metaSummary

@@ -26,6 +26,17 @@ class WorkbenchesController < ApplicationController
       expected_revision_id: params[:expected_revision_id], meta_source: params[:meta_source])
   end
 
+  # A pure draft transform: no project revision is appended here.
+  def meta_draft
+    operation = params[:operation]
+    if operation && !operation.is_a?(ActionController::Parameters)
+      raise Crucible::Invalid, "Expected meta-DSL operation"
+    end
+    result = Crucible::MetaDocument.handle({"source" => params[:source],
+      "operation" => operation&.to_unsafe_h, "expected_revision" => params[:expected_revision]})
+    render json: result, status: result[:ok] ? :ok : :unprocessable_entity
+  end
+
   def edit
     operation = params[:operation]
     unless operation.is_a?(ActionController::Parameters)

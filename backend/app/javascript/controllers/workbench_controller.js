@@ -2,11 +2,11 @@ import { Controller } from "@hotwired/stimulus"
 import { WorkbenchView } from "workbench_view"
 
 export default class extends Controller {
-  static values = { initialUrl: String, previewUrl: String, editUrl: String, draftUrl: String, carbnUrl: String }
+  static values = { initialUrl: String, previewUrl: String, editUrl: String, draftUrl: String, metaUrl: String, carbnUrl: String }
 
   connect() {
     this.view = new WorkbenchView(this.element, {
-      initial: this.initialUrlValue, preview: this.previewUrlValue, edit: this.editUrlValue, draft: this.draftUrlValue
+      initial: this.initialUrlValue, preview: this.previewUrlValue, edit: this.editUrlValue, draft: this.draftUrlValue, meta: this.metaUrlValue
     })
     this.beforeUnload = event => {
       if (this.view.dirty) { event.preventDefault(); event.returnValue = "" }

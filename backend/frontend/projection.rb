@@ -66,6 +66,10 @@ module CrucibleFrontend
       {ok: false, error: error.message}
     end
 
+    def meta_json(input)
+      JSON.generate(Crucible::MetaDocument.handle(JSON.parse(input)))
+    end
+
     # Wire format is data only, never interpreted as Ruby.
     def preview_json(input)
       payload = JSON.parse(input)

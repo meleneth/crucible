@@ -368,4 +368,21 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(head(project)["source"]).not_to include("backup(")
     submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
   end
+
+  it "transforms a meta draft without persisting and permits incomplete contracts" do
+    project = create_project
+    first = head(project)
+    editor = first["meta_editor"]
+    domain = editor["tree"].find { |node| node["token"] == "domain" }
+    post "/projects/#{project.id}/meta_draft", params: {source: editor["source"], expected_revision: editor["revision"],
+      operation: {kind: "insert", path: domain["path"], token: "definition", arguments: [":extra"]}}, as: :json
+    expect(response).to have_http_status(:ok)
+    candidate = JSON.parse(response.body)["editor"]
+    expect(candidate["source"]).to include("definition :extra do")
+    expect(project.revisions.count).to eq(1)
+    expect(head(project)["meta_source"]).to eq(first["meta_source"])
+    post "/projects/#{project.id}/meta_draft", params: {source: "domain :incomplete do\nend\n"}, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(project.revisions.count).to eq(1)
+  end
 end

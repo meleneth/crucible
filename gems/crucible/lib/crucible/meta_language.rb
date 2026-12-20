@@ -1,0 +1,1020 @@
+# frozen_string_literal: true
+require_relative "source"
+
+module Crucible
+  # A normal Crucible domain and dataset describe the language used to author
+  # Crucible domains. The Ruby compiler's closed dispatch table remains the
+  # trusted bootstrap kernel. The editor projects this authored dataset,
+  # checked against that kernel, instead of duplicating call layouts in JS.
+  module MetaLanguage
+    CONTRACT_SOURCE = <<~'META'.freeze
+      domain :meta_language do
+        semantic_type :slot_index, base: :integer, minimum: 0
+        definition :context do
+          property :display, :string
+        end
+        definition :declaration do
+          property :token, :symbol
+          relationship :scope, target: :context, semantic: :requires
+          relationship :child_scope, target: :context, required: false, semantic: :unlocks
+        end
+        definition :argument do
+          relationship :declaration, target: :declaration
+          property :token, :symbol
+          property :placement, :symbol
+          property :format, :symbol
+          property :position, :slot_index
+          property :required, :boolean
+          property :variadic, :boolean
+        end
+        projection :language do
+          processes :declaration
+          focus :context
+        end
+      end
+      
+      workbench :meta_language do
+        view :syntax, projection: :language do
+          dependency_graph
+          content_inspector
+          coverage_matrix
+          audit_panel
+          synchronize_selection
+        end
+      end
+    META
+    DESCRIPTION_SOURCE = <<~'DSL'.freeze
+      context :root do
+        display "Workspace"
+      end
+      context :vocabulary do
+        display "Relationship vocabulary"
+      end
+      context :concept do
+        display "Relationship concept"
+      end
+      context :domain do
+        display "Domain"
+      end
+      context :definition do
+        display "Record definition"
+      end
+      context :projection do
+        display "Dependency projection"
+      end
+      context :peers do
+        display "Peer matching"
+      end
+      context :grammar do
+        display "Source grammar"
+      end
+      context :declaration do
+        display "Declaration grammar"
+      end
+      context :entry do
+        display "Compact entry"
+      end
+      context :affordances do
+        display "Semantic affordances"
+      end
+      context :workbench do
+        display "Workbench"
+      end
+      context :view do
+        display "Analysis view"
+      end
+      declaration :root_vocabulary do
+        scope :root
+        token :vocabulary
+        child_scope :vocabulary
+      end
+      declaration :root_domain do
+        scope :root
+        token :domain
+        child_scope :domain
+      end
+      argument :root_domain_positional_name do
+        declaration :root_domain
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :root_grammar do
+        scope :root
+        token :grammar
+        child_scope :grammar
+      end
+      declaration :root_affordances do
+        scope :root
+        token :affordances
+        child_scope :affordances
+      end
+      declaration :root_workbench do
+        scope :root
+        token :workbench
+        child_scope :workbench
+      end
+      argument :root_workbench_positional_name do
+        declaration :root_workbench
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :vocabulary_semantic do
+        scope :vocabulary
+        token :semantic
+        child_scope :concept
+      end
+      argument :vocabulary_semantic_positional_name do
+        declaration :vocabulary_semantic
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :concept_references do
+        scope :concept
+        token :references
+      end
+      argument :concept_references_positional_target do
+        declaration :concept_references
+        token :target
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic true
+      end
+      declaration :concept_role do
+        scope :concept
+        token :role
+      end
+      argument :concept_role_positional_role do
+        declaration :concept_role
+        token :role
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :concept_collection do
+        scope :concept
+        token :collection
+      end
+      declaration :concept_optional do
+        scope :concept
+        token :optional
+      end
+      declaration :concept_alternatives do
+        scope :concept
+        token :alternatives
+      end
+      declaration :concept_kind do
+        scope :concept
+        token :kind
+      end
+      argument :concept_kind_positional_kind do
+        declaration :concept_kind
+        token :kind
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :concept_attribute do
+        scope :concept
+        token :attribute
+      end
+      argument :concept_attribute_positional_name do
+        declaration :concept_attribute
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :concept_attribute_positional_type do
+        declaration :concept_attribute
+        token :type
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      argument :concept_attribute_keyword_minimum do
+        declaration :concept_attribute
+        token :minimum
+        placement :keyword
+        format :number
+        position 2
+        required false
+        variadic false
+      end
+      argument :concept_attribute_keyword_maximum do
+        declaration :concept_attribute
+        token :maximum
+        placement :keyword
+        format :number
+        position 3
+        required false
+        variadic false
+      end
+      argument :concept_attribute_keyword_required do
+        declaration :concept_attribute
+        token :required
+        placement :keyword
+        format :boolean
+        position 4
+        required false
+        variadic false
+      end
+      argument :concept_attribute_keyword_unit do
+        declaration :concept_attribute
+        token :unit
+        placement :keyword
+        format :literal
+        position 5
+        required false
+        variadic false
+      end
+      declaration :domain_semantic_type do
+        scope :domain
+        token :semantic_type
+      end
+      argument :domain_semantic_type_positional_name do
+        declaration :domain_semantic_type
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :domain_semantic_type_keyword_base do
+        declaration :domain_semantic_type
+        token :base
+        placement :keyword
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      argument :domain_semantic_type_keyword_minimum do
+        declaration :domain_semantic_type
+        token :minimum
+        placement :keyword
+        format :number
+        position 2
+        required false
+        variadic false
+      end
+      argument :domain_semantic_type_keyword_maximum do
+        declaration :domain_semantic_type
+        token :maximum
+        placement :keyword
+        format :number
+        position 3
+        required false
+        variadic false
+      end
+      argument :domain_semantic_type_keyword_required do
+        declaration :domain_semantic_type
+        token :required
+        placement :keyword
+        format :boolean
+        position 4
+        required false
+        variadic false
+      end
+      argument :domain_semantic_type_keyword_unit do
+        declaration :domain_semantic_type
+        token :unit
+        placement :keyword
+        format :literal
+        position 5
+        required false
+        variadic false
+      end
+      declaration :domain_definition do
+        scope :domain
+        token :definition
+        child_scope :definition
+      end
+      argument :domain_definition_positional_name do
+        declaration :domain_definition
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :domain_dependency_view do
+        scope :domain
+        token :dependency_view
+      end
+      argument :domain_dependency_view_positional_name do
+        declaration :domain_dependency_view
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :domain_dependency_view_keyword_processes do
+        declaration :domain_dependency_view
+        token :processes
+        placement :keyword
+        format :literal
+        position 1
+        required true
+        variadic false
+      end
+      argument :domain_dependency_view_keyword_focus do
+        declaration :domain_dependency_view
+        token :focus
+        placement :keyword
+        format :literal
+        position 2
+        required true
+        variadic false
+      end
+      argument :domain_dependency_view_keyword_roles do
+        declaration :domain_dependency_view
+        token :roles
+        placement :keyword
+        format :literal
+        position 3
+        required false
+        variadic false
+      end
+      argument :domain_dependency_view_keyword_adjacent_by do
+        declaration :domain_dependency_view
+        token :adjacent_by
+        placement :keyword
+        format :literal
+        position 4
+        required false
+        variadic false
+      end
+      declaration :domain_projection do
+        scope :domain
+        token :projection
+        child_scope :projection
+      end
+      argument :domain_projection_positional_name do
+        declaration :domain_projection
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :definition_property do
+        scope :definition
+        token :property
+      end
+      argument :definition_property_positional_name do
+        declaration :definition_property
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_property_positional_type do
+        declaration :definition_property
+        token :type
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      argument :definition_property_keyword_minimum do
+        declaration :definition_property
+        token :minimum
+        placement :keyword
+        format :number
+        position 2
+        required false
+        variadic false
+      end
+      argument :definition_property_keyword_maximum do
+        declaration :definition_property
+        token :maximum
+        placement :keyword
+        format :number
+        position 3
+        required false
+        variadic false
+      end
+      argument :definition_property_keyword_required do
+        declaration :definition_property
+        token :required
+        placement :keyword
+        format :boolean
+        position 4
+        required false
+        variadic false
+      end
+      argument :definition_property_keyword_unit do
+        declaration :definition_property
+        token :unit
+        placement :keyword
+        format :literal
+        position 5
+        required false
+        variadic false
+      end
+      argument :definition_property_keyword_catalog do
+        declaration :definition_property
+        token :catalog
+        placement :keyword
+        format :symbol
+        position 6
+        required false
+        variadic false
+      end
+      declaration :definition_relationship do
+        scope :definition
+        token :relationship
+      end
+      argument :definition_relationship_positional_name do
+        declaration :definition_relationship
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_relationship_keyword_target do
+        declaration :definition_relationship
+        token :target
+        placement :keyword
+        format :literal
+        position 1
+        required true
+        variadic false
+      end
+      argument :definition_relationship_keyword_many do
+        declaration :definition_relationship
+        token :many
+        placement :keyword
+        format :boolean
+        position 2
+        required false
+        variadic false
+      end
+      argument :definition_relationship_keyword_required do
+        declaration :definition_relationship
+        token :required
+        placement :keyword
+        format :boolean
+        position 3
+        required false
+        variadic false
+      end
+      argument :definition_relationship_keyword_kind do
+        declaration :definition_relationship
+        token :kind
+        placement :keyword
+        format :symbol
+        position 4
+        required false
+        variadic false
+      end
+      argument :definition_relationship_keyword_attributes do
+        declaration :definition_relationship
+        token :attributes
+        placement :keyword
+        format :hash
+        position 5
+        required false
+        variadic false
+      end
+      argument :definition_relationship_keyword_semantic do
+        declaration :definition_relationship
+        token :semantic
+        placement :keyword
+        format :symbol
+        position 6
+        required false
+        variadic false
+      end
+      argument :definition_relationship_keyword_match do
+        declaration :definition_relationship
+        token :match
+        placement :keyword
+        format :symbol
+        position 7
+        required false
+        variadic false
+      end
+      argument :definition_relationship_keyword_concept do
+        declaration :definition_relationship
+        token :concept
+        placement :keyword
+        format :symbol
+        position 8
+        required false
+        variadic false
+      end
+      declaration :definition_uses do
+        scope :definition
+        token :uses
+      end
+      argument :definition_uses_positional_name do
+        declaration :definition_uses
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_uses_positional_concept do
+        declaration :definition_uses
+        token :concept
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :definition_consumes do
+        scope :definition
+        token :consumes
+      end
+      argument :definition_consumes_positional_name do
+        declaration :definition_consumes
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_consumes_positional_concept do
+        declaration :definition_consumes
+        token :concept
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :definition_produces do
+        scope :definition
+        token :produces
+      end
+      argument :definition_produces_positional_name do
+        declaration :definition_produces
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_produces_positional_concept do
+        declaration :definition_produces
+        token :concept
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :definition_requires do
+        scope :definition
+        token :requires
+      end
+      argument :definition_requires_positional_name do
+        declaration :definition_requires
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_requires_positional_concept do
+        declaration :definition_requires
+        token :concept
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :definition_capability do
+        scope :definition
+        token :capability
+      end
+      argument :definition_capability_positional_name do
+        declaration :definition_capability
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_capability_positional_concept do
+        declaration :definition_capability
+        token :concept
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :definition_cost do
+        scope :definition
+        token :cost
+      end
+      argument :definition_cost_positional_name do
+        declaration :definition_cost
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_cost_positional_concept do
+        declaration :definition_cost
+        token :concept
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :definition_unlocks do
+        scope :definition
+        token :unlocks
+      end
+      argument :definition_unlocks_positional_name do
+        declaration :definition_unlocks
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_unlocks_positional_concept do
+        declaration :definition_unlocks
+        token :concept
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :definition_operation do
+        scope :definition
+        token :operation
+      end
+      argument :definition_operation_positional_name do
+        declaration :definition_operation
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_operation_keyword_inputs do
+        declaration :definition_operation
+        token :inputs
+        placement :keyword
+        format :hash
+        position 1
+        required false
+        variadic false
+      end
+      argument :definition_operation_keyword_outputs do
+        declaration :definition_operation
+        token :outputs
+        placement :keyword
+        format :hash
+        position 2
+        required false
+        variadic false
+      end
+      declaration :projection_processes do
+        scope :projection
+        token :processes
+      end
+      argument :projection_processes_positional_value do
+        declaration :projection_processes
+        token :value
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic true
+      end
+      declaration :projection_focus do
+        scope :projection
+        token :focus
+      end
+      argument :projection_focus_positional_value do
+        declaration :projection_focus
+        token :value
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic true
+      end
+      declaration :projection_roles do
+        scope :projection
+        token :roles
+      end
+      argument :projection_roles_positional_value do
+        declaration :projection_roles
+        token :value
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic true
+      end
+      declaration :projection_peers do
+        scope :projection
+        token :peers
+        child_scope :peers
+      end
+      declaration :peers_same do
+        scope :peers
+        token :same
+      end
+      argument :peers_same_positional_field do
+        declaration :peers_same
+        token :field
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic true
+      end
+      declaration :grammar_declaration do
+        scope :grammar
+        token :declaration
+        child_scope :declaration
+      end
+      argument :grammar_declaration_positional_type do
+        declaration :grammar_declaration
+        token :type
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :declaration_field do
+        scope :declaration
+        token :field
+      end
+      argument :declaration_field_positional_token do
+        declaration :declaration_field
+        token :token
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :declaration_field_keyword_into do
+        declaration :declaration_field
+        token :into
+        placement :keyword
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :declaration_entry do
+        scope :declaration
+        token :entry
+        child_scope :entry
+      end
+      argument :declaration_entry_positional_token do
+        declaration :declaration_entry
+        token :token
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :declaration_entry_keyword_into do
+        declaration :declaration_entry
+        token :into
+        placement :keyword
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :entry_target do
+        scope :entry
+        token :target
+      end
+      declaration :entry_attribute do
+        scope :entry
+        token :attribute
+      end
+      argument :entry_attribute_positional_name do
+        declaration :entry_attribute
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :affordances_register do
+        scope :affordances
+        token :register
+      end
+      argument :affordances_register_positional_name do
+        declaration :affordances_register
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :affordances_register_keyword_semantic do
+        declaration :affordances_register
+        token :semantic
+        placement :keyword
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      argument :affordances_register_keyword_provides do
+        declaration :affordances_register
+        token :provides
+        placement :keyword
+        format :literal
+        position 2
+        required true
+        variadic false
+      end
+      declaration :workbench_view do
+        scope :workbench
+        token :view
+        child_scope :view
+      end
+      argument :workbench_view_positional_name do
+        declaration :workbench_view
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :workbench_view_keyword_projection do
+        declaration :workbench_view
+        token :projection
+        placement :keyword
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      declaration :view_dependency_graph do
+        scope :view
+        token :dependency_graph
+      end
+      argument :view_dependency_graph_positional_name do
+        declaration :view_dependency_graph
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required false
+        variadic false
+      end
+      declaration :view_content_inspector do
+        scope :view
+        token :content_inspector
+      end
+      argument :view_content_inspector_positional_name do
+        declaration :view_content_inspector
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required false
+        variadic false
+      end
+      declaration :view_coverage_matrix do
+        scope :view
+        token :coverage_matrix
+      end
+      argument :view_coverage_matrix_positional_name do
+        declaration :view_coverage_matrix
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required false
+        variadic false
+      end
+      declaration :view_audit_panel do
+        scope :view
+        token :audit_panel
+      end
+      argument :view_audit_panel_positional_name do
+        declaration :view_audit_panel
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required false
+        variadic false
+      end
+      declaration :view_synchronize_selection do
+        scope :view
+        token :synchronize_selection
+      end
+    DSL
+
+    FORMATS = %i[symbol boolean number literal hash].freeze
+
+    def self.document
+      @document ||= begin
+        contract = MetaSource.new(CONTRACT_SOURCE)
+        Source.new(contract.domain, DESCRIPTION_SOURCE, grammar: contract.grammar)
+      end
+    end
+
+    def self.catalog
+      @catalog ||= project(document)
+    end
+
+    def self.project(document)
+      records = document.workspace.records
+      contexts = records.filter_map do |(type, id), fields|
+        [id, {display: fields[:display], declarations: {}}] if type == :context
+      end.to_h
+      arguments = records.filter_map do |(type, _), fields|
+        fields if type == :argument
+      end.group_by { |fields| fields[:declaration] }
+      records.each do |(type, id), fields|
+        next unless type == :declaration
+        scope = contexts.fetch(fields[:scope]).fetch(:declarations)
+        token = fields.fetch(:token)
+        raise Invalid, "Duplicate language declaration" if scope.key?(token)
+        slots = arguments.fetch(id, []).sort_by { |arg| arg[:position] }
+        unless slots.map { |arg| arg[:position] } == (0...slots.size).to_a
+          raise Invalid, "Noncontiguous language argument positions"
+        end
+        unless slots.all? { |arg| FORMATS.include?(arg[:format]) && %i[positional keyword].include?(arg[:placement]) }
+          raise Invalid, "Unknown language argument format or placement"
+        end
+        positional = slots.select { |arg| arg[:placement] == :positional }
+        keywords = slots.select { |arg| arg[:placement] == :keyword }
+        unless positional[0...-1].none? { |arg| arg[:variadic] } && keywords.none? { |arg| arg[:variadic] } &&
+               keywords.map { |arg| arg[:token] }.uniq.size == keywords.size
+          raise Invalid, "Invalid language argument cardinality"
+        end
+        scope[token] = {token: token, child: fields[:child_scope],
+          positional: positional.map { |arg| arg.slice(:token, :format, :required, :variadic) },
+          keywords: keywords.map { |arg| arg.slice(:token, :format, :required) }}
+      end
+      expected = MetaSource::RULES.merge(root: MetaSource::ROOT.to_h { |name| [name, name] })
+      actual = contexts.transform_values do |context|
+        context[:declarations].transform_values { |declaration| declaration[:child] }
+      end
+      raise Invalid, "Meta-language description differs from compiler kernel" unless actual == expected
+      Crucible.freeze_tree({version: 1, contexts: contexts})
+    end
+  end
+end

@@ -15,6 +15,7 @@ Rails.application.routes.draw do
       post :preview_source, to: "workbenches#preview"
       post :save_source, to: "workbenches#save"
       post :edit_source, to: "workbenches#edit"
+      post :meta_draft, to: "workbenches#meta_draft"
       get :source
       get :meta_source
     end

@@ -1,12 +1,12 @@
 # frozen_string_literal: true
-require "prism"
-require "digest"
+require_relative "meta_syntax"
 
 module Crucible
   # Compile authored Ruby-shaped declarations into the existing trusted builders.
   # Only a closed set of receiverless calls, literal arguments and blocks is
   # interpreted. Neither Ruby eval nor arbitrary method dispatch is involved.
   class MetaSource
+    include MetaSyntax
     MAX_BYTES = 64 * 1024
     MAX_DEPTH = 32
     ROOT = %i[vocabulary domain grammar affordances workbench].freeze
@@ -30,15 +30,9 @@ module Crucible
     attr_reader :source, :revision, :vocabulary, :domain, :grammar, :workbench
 
     def initialize(source)
-      unless source.is_a?(String) && source.valid_encoding? && source.bytesize <= MAX_BYTES
-        raise Invalid, "Expected valid meta-DSL under 64 KiB"
-      end
-      @source = source.dup.freeze
-      @revision = Digest::SHA256.hexdigest(@source).freeze
-      parsed = Prism.parse(@source)
-      raise Invalid, parsed.errors.map(&:message).join("; ") unless parsed.success?
+      nodes = parse_meta_syntax(source)
       sections = {}
-      statements(parsed.value.statements).each do |node|
+      nodes.each do |node|
         check_call!(node, ROOT)
         fail_at(node, "Duplicate section #{node.name}") if sections.key?(node.name)
         args, kwargs = arguments(node)
@@ -75,31 +69,6 @@ module Crucible
       proc { compiler.__send__(:apply, self, nodes, name) }
     end
 
-    def statements(node)
-      return [] unless node
-      fail_at(node, "Expected declaration statements") unless node.is_a?(Prism::StatementsNode)
-      node.body
-    end
-
-    def body(node, required:)
-      block = node.block
-      if required
-        unless block.is_a?(Prism::BlockNode) && block.parameters.nil?
-          fail_at(node, "Expected a block without parameters")
-        end
-        statements(block.body)
-      else
-        fail_at(node, "Unexpected block") if block
-        []
-      end
-    end
-
-    def check_call!(node, allowed)
-      unless node.is_a?(Prism::CallNode) && node.receiver.nil? && allowed.include?(node.name)
-        fail_at(node, "Unsupported declaration or expression")
-      end
-    end
-
     def apply(builder, nodes, context, depth = 0)
       raise Invalid, "Meta-DSL nesting exceeds #{MAX_DEPTH}" if depth > MAX_DEPTH
       rules = RULES.fetch(context)
@@ -118,39 +87,5 @@ module Crucible
       end
     end
 
-    def arguments(node)
-      args = node.arguments&.arguments || []
-      kwargs = args.last.is_a?(Prism::KeywordHashNode) ? literal(args.last) : {}
-      args = args[0...-1] if args.last.is_a?(Prism::KeywordHashNode)
-      [args.map { |arg| literal(arg) }, kwargs]
-    end
-
-    def literal(node, depth = 0)
-      fail_at(node, "Literal nesting exceeds #{MAX_DEPTH}") if depth > MAX_DEPTH
-      case node
-      when Prism::SymbolNode then node.unescaped.to_sym
-      when Prism::StringNode then node.unescaped
-      when Prism::IntegerNode then node.value
-      when Prism::FloatNode
-        fail_at(node, "Expected finite number") unless node.value.finite?
-        node.value
-      when Prism::TrueNode then true
-      when Prism::FalseNode then false
-      when Prism::NilNode then nil
-      when Prism::ArrayNode then node.elements.map { |element| literal(element, depth + 1) }
-      when Prism::HashNode, Prism::KeywordHashNode
-        node.elements.each_with_object({}) do |entry, hash|
-          fail_at(entry, "Expected literal key/value pair") unless entry.is_a?(Prism::AssocNode)
-          key = literal(entry.key, depth + 1)
-          fail_at(entry, "Expected unique symbol key") unless key.is_a?(Symbol) && !hash.key?(key)
-          hash[key] = literal(entry.value, depth + 1)
-        end
-      else fail_at(node, "Unsupported literal expression")
-      end
-    end
-
-    def fail_at(node, message)
-      raise Invalid, "Meta-DSL line #{node.location.start_line}: #{message}"
-    end
   end
 end

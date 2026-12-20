@@ -38,3 +38,13 @@ test("worker error rejects pending work and closes transport", async () => {
   await rejected
   await assert.rejects(client.preview({source: "b"}), /closed/)
 })
+
+
+test("structured meta requests use the same bounded worker transport", async () => {
+  const {client, worker, calls} = await setup()
+  const pending = client.meta({source: "domain :test do\nend"})
+  assert.equal(calls[0].type, "meta")
+  worker.onmessage({data: {type: "result", id: calls[0].id, result: {ok: true}}})
+  assert.deepEqual(await pending, {ok: true})
+  client.close()
+})

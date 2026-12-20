@@ -17,6 +17,7 @@ class ProjectWorkspace
     when "fixture" then WorkbenchPreview.new.initial
     when "empty" then WorkbenchPreview.new.preview(source: "", seeds: [])
     when "custom" then WorkbenchPreview.new(meta_source: Crucible::Labs.custom_meta_source).preview(source: "", seeds: [])
+    when "meta_language" then WorkbenchPreview.new(meta_source: Crucible::MetaLanguage::CONTRACT_SOURCE).preview(source: Crucible::MetaLanguage::DESCRIPTION_SOURCE, seeds: [])
     when "fairlanes" then WorkbenchPreview.new(meta_source: Crucible::Labs.fairlanes_meta_source).preview(source: "", seeds: [])
     else raise Crucible::Invalid, "Choose a starter dataset"
     end

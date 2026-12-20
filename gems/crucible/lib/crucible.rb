@@ -436,3 +436,6 @@ require_relative "crucible/labs"
 require_relative "crucible/weighted_pool"
 
 require_relative "crucible/meta_source"
+
+require_relative "crucible/meta_language"
+require_relative "crucible/meta_document"

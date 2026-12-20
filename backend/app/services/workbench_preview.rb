@@ -346,7 +346,7 @@ class WorkbenchPreview
       [name, Crucible::Charts.graph(view[:projection], **graph)]
     end
     {source: document.source, revision: document.revision, meta_source: @contract.source, meta_revision: @contract.revision,
-     contract: @contract.schema, category_catalog: @catalog_definition, seeds: seeds, snapshot: snapshot, definitions: creation_contract(document), categories: categories(document),
+     contract: @contract.schema, meta_editor: Crucible::MetaDocument.new(@contract.source).snapshot, category_catalog: @catalog_definition, seeds: seeds, snapshot: snapshot, definitions: creation_contract(document), categories: categories(document),
      charts: charts}
   end
 end

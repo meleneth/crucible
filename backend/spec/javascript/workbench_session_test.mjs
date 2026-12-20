@@ -311,3 +311,21 @@ test("requirement explanations honor the compiler's satisfaction flag and altern
     globalThis.document = previous
   }
 })
+
+
+test("structured meta edits update only the draft and use the local worker", async () => {
+  const {view, meta, calls} = setup()
+  await view.reset()
+  view.metaEditor = {source: meta.value, revision: "meta123", tree: []}
+  view.reactivity = {meta: async payload => {
+    assert.equal(payload.expected_revision, "meta123")
+    assert.equal(payload.operation.kind, "insert")
+    return {ok: true, editor: {source: "new meta draft", revision: "meta456", tree: []}}
+  }}
+  await view.metaAction({kind: "insert", path: [], token: "domain"})
+  assert.equal(meta.value, "new meta draft")
+  assert.equal(view.data.meta_source, "old meta")
+  assert.equal(view.dirty, true)
+  assert.equal(calls.length, 1)
+  view.dispose()
+})
