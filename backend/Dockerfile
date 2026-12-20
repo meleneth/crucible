@@ -9,14 +9,21 @@
 
 # Make sure RUBY_VERSION matches the Ruby version in .ruby-version
 ARG RUBY_VERSION=4.0.10
+# Only these resolved versions affect the compiler cache across app dependency edits.
+FROM ruby:${RUBY_VERSION}-trixie AS wasm-versions
+WORKDIR /versions
+COPY backend/.ruby-version backend/Gemfile backend/Gemfile.lock ./
+COPY backend/frontend/package.json backend/frontend/runtime_versions.rb ./frontend/
+RUN ruby frontend/runtime_versions.rb > /runtime-versions
+
 FROM ruby:${RUBY_VERSION}-trixie AS wasm-build
 WORKDIR /wasm
 RUN apt-get update -qq && apt-get install --no-install-recommends -y \
     build-essential git curl ca-certificates autoconf bison cmake pkg-config python3 libyaml-dev libssl-dev \
     && rm -rf /var/lib/apt/lists/*
-COPY backend/.ruby-version backend/Gemfile backend/Gemfile.lock ./
-COPY backend/frontend/package.json backend/frontend/build-runtime ./frontend/
-RUN mkdir -p /opt/crucible && bash frontend/build-runtime /opt/crucible/ruby.wasm
+COPY backend/frontend/build-runtime ./frontend/
+COPY --from=wasm-versions /runtime-versions ./
+RUN mkdir -p /opt/crucible && bash frontend/build-runtime /opt/crucible/ruby.wasm runtime-versions
 
 FROM ruby:${RUBY_VERSION}-trixie AS base
 

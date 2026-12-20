@@ -141,8 +141,11 @@ failure, not a permitted compatibility mode.
 For manual builds, use the same native Ruby specified by backend/.ruby-version,
 run `bash frontend/build-runtime /absolute/path/to/ruby.wasm` from backend,
 then `CRUCIBLE_WASM_RUNTIME=/absolute/path/to/ruby.wasm bash frontend/build`.
-Docker does this automatically; ordinary application edits do not invalidate
-the separate runtime build stage. The build installs npm dependencies using
+Docker does this automatically. The `wasm-versions` stage reads the manifests
+and passes only the exact Ruby, Prism and @ruby/wasm-wasi versions to
+`wasm-build`. With the Docker cache available, unrelated Gemfile, lockfile
+and frontend dependency changes reuse the compiled runtime. Changing one
+of those three versions, the toolchain or the build script recompiles it. The build installs npm dependencies using
 the committed lockfile and runs the actual packaged VM against native Ruby
 reference projections before activating generated assets. Assets are
 content-addressed under public/carbn and are not committed.

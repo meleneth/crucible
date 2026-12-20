@@ -3,9 +3,12 @@
 set -euo pipefail
 backend="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 output="$(realpath -m "${1:?Output .wasm path required}")"
-ruby_version="$(sed -E 's/^ruby-//' "$backend/.ruby-version")"
-prism_version="$(ruby -rbundler -e 'puts Bundler::LockfileParser.new(File.read(ARGV.fetch(0))).specs.find { |s| s.name == "prism" && s.platform == "ruby" }.version' "$backend/Gemfile.lock")"
-bridge_version="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV.fetch(0))).fetch("dependencies").fetch("@ruby/wasm-wasi")' "$backend/frontend/package.json")"
+if [[ -n "${2:-}" ]]; then
+  read -r ruby_version prism_version bridge_version < "$2"
+else
+  versions="$(ruby "$backend/frontend/runtime_versions.rb")"
+  read -r ruby_version prism_version bridge_version <<< "$versions"
+fi
 test "$(ruby -e 'print RUBY_VERSION')" = "$ruby_version"
 # Explicit release checksum, updated alongside the Ruby pin.
 test "$ruby_version" = 4.0.10
