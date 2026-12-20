@@ -27,6 +27,7 @@ module Crucible
       query_summary: [[:query, nil]],
       query_compare: [[:query, nil]],
       query_sweep: [[:query, nil]],
+      classification_matrix: [[:query, nil]],
       production_plan: [[:plan, nil]],
       production_pacing: [[:plan, nil]],
       record_create: [[:definitions, :create]],
@@ -38,7 +39,7 @@ module Crucible
       coverage_matrix: [[:coverage, :select]],
       audit_panel: [[:audit, nil]],
       starting_resources: [[:seeds, :change_seeds]],
-      category_editor: [[:categories, :edit_categories]]
+      catalog_editor: [[:catalogs, :edit_catalogs]]
     }.freeze
     FILTERABLE = %i[record_list record_create record_inspector record_properties record_relationships record_progression].freeze
     CONDITIONS = %i[always current stale selected can_insert].freeze
@@ -74,11 +75,8 @@ module Crucible
           unless profile == :project && FILTERABLE.include?(fields[:widget]) && domain.schema[:definitions].key?(fields[:definition])
             raise Invalid, "Invalid editor definition filter for #{id}"
           end
-          catalog_definitions = domain.schema[:definitions].values.flat_map do |definition|
-            definition[:properties].values.filter_map { |property| property[:catalog] }
-          end
-          if catalog_definitions.include?(fields[:definition])
-            raise Invalid, "Use category_editor for catalog definitions"
+          if domain.catalogs.include?(fields[:definition])
+            raise Invalid, "Use catalog_editor for catalog definitions"
           end
         end
         if profile == :project && fields[:visible] == :can_insert

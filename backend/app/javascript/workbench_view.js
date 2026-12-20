@@ -308,7 +308,7 @@ export class WorkbenchView {
     const known = id => (this.view.inspectors || []).some(entry => same(entry.id, id)) || this.chart.nodes.some(node => same(node.id, id))
     if (!known(this.selected)) {
       this.selected = this.chart.nodes.find(node => node.focused && this.chart.edges.some(edge => same(edge.target, node.id)))?.id
-        || this.chart.nodes[0]?.id || this.view.inspectors?.find(entry => entry.id[0] !== this.projection.category_catalog)?.id || null
+        || this.chart.nodes[0]?.id || this.view.inspectors?.find(entry => !this.isCatalog(entry.id[0]))?.id || null
     }
     this.viewSelections.set(this.viewName, this.selected)
   }
@@ -708,7 +708,7 @@ export class WorkbenchView {
     return {
       visibility: {always: true, selected: !!record, current, stale: !current},
       bindings: {records: this.view.inspectors || [], definitions: this.projection.definitions || [], record,
-        graph: this.chart, coverage: this.panel("coverage_matrix"), audit: this.panel("audit_panel"), seeds: this.pendingSeeds ?? this.data.seeds, categories: this.projection.categories || []},
+        graph: this.chart, coverage: this.panel("coverage_matrix"), audit: this.panel("audit_panel"), seeds: this.pendingSeeds ?? this.data.seeds, catalogs: this.projection.catalogs || []},
       queries: this.view.queries || {},
       plans: this.view.plans || {},
       commands: {select: (_, id) => this.select(id)},
@@ -726,6 +726,7 @@ export class WorkbenchView {
         query_summary: (container, component, result) => card(container, component, el => this.renderQuerySummary(el, result)),
         query_compare: (container, component, result) => card(container, component, el => this.renderQueryCompare(el, result)),
         query_sweep: (container, component, result) => card(container, component, el => this.renderQuerySweep(el, result, this.surfaceState(component))),
+        classification_matrix: (container, component, result) => card(container, component, el => this.renderClassificationMatrix(el, result?.matrix)),
         production_plan: (container, component, result) => card(container, component, el => this.renderProductionPlan(el, result)),
         production_pacing: (container, component, result) => card(container, component, el => this.renderProductionPacing(el, result?.pacing)),
         record_create: (container, component, definitions) => card(container, component, el =>
@@ -746,7 +747,7 @@ export class WorkbenchView {
         }),
         audit_panel: (container, component) => card(container, component, el => this.renderAudit(el)),
         starting_resources: (container, component) => card(container, component, el => this.renderSeeds(el)),
-        category_editor: (container, component) => card(container, component, el => this.renderCategories(el))
+        catalog_editor: (container, component) => card(container, component, el => this.renderCategories(el))
       }
     }
   }
@@ -849,6 +850,31 @@ export class WorkbenchView {
       render()
     }
   }
+  renderClassificationMatrix(el, matrix) {
+    if (!matrix) { el.append(html("p", "Classification matrix unavailable.", "cw-muted")); return }
+    if (matrix.status === "too_large") { el.append(html("p", "Narrow the matrix axes to at most 64 values each.", "cw-muted")); return }
+    if (matrix.missing_rows.length || matrix.missing_columns.length || matrix.unresolved_rules.length) {
+      el.append(html("p", "Some selected values or expectations reference unavailable catalog entries.", "cw-muted"))
+    }
+    const labels = {present: "Present", missing: "Missing", not_applicable: "N/A", unexpected: "Unexpected", unspecified: "Unspecified", unplanned: "Unplanned"}
+    const table = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
+    for (const label of ["Classification", ...matrix.columns.map(column => column.label)]) tr.append(this.tablePart("th", label))
+    head.append(tr); table.append(head)
+    const body = this.tablePart("tbody")
+    for (const [i, row] of matrix.rows.entries()) {
+      const line = this.tablePart("tr"); line.append(this.tablePart("th", row.label))
+      for (const cell of matrix.cells[i]) {
+        const label = labels[cell.status] + (cell.count ? " · " + cell.count : "")
+        const td = this.tablePart("td", label)
+        td.dataset.coverage = cell.status
+        line.append(td)
+      }
+      body.append(line)
+    }
+    table.append(body)
+    const wrap = html("div", undefined, "cw-table-scroll"); wrap.append(table); el.append(wrap)
+    el.append(html("p", matrix.unclassified + " incompletely classified · " + matrix.outside_axes + " outside selected axes", "cw-muted"))
+  }
   renderProjectionTable(el, headers, rows) {
     const widget = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
     for (const label of headers) tr.append(this.tablePart("th", label))
@@ -931,7 +957,7 @@ export class WorkbenchView {
     }
   }
   renderContent(el = this.targets.content, summary = this.targets.contentSummary, entries = this.view.inspectors || [], state = this, select = id => this.select(id), includeCatalog = false) {
-    if (!includeCatalog) entries = entries.filter(entry => entry.id[0] !== this.projection.category_catalog)
+    if (!includeCatalog) entries = entries.filter(entry => !this.isCatalog(entry.id[0]))
     const search = this.widget("input", undefined, "cw-content-search")
     search.type = "search"; search.placeholder = "Filter records"; search.value = state.contentFilter
     search.setAttribute("aria-label", "Filter content")
@@ -974,45 +1000,54 @@ export class WorkbenchView {
     if (value !== undefined && value !== null) input.value = String(value)
     return input
   }
+  isCatalog(definition) {
+    return (this.projection.catalogs || []).some(catalog => catalog.definition === definition)
+  }
   renderCategories(el = this.targets.categories) {
     if (!el) return
-    if (!this.projection.category_catalog) { el.replaceChildren(html("p", "No category catalog declared in the meta-DSL.", "cw-muted")); return }
-    const entries = this.projection.categories || []
-    const form = html("form", undefined, "cw-create-form")
-    const id = this.valueInput({base: "symbol", required: true}, "", "Category identity")
-    const display = this.valueInput({base: "string", required: true}, "", "Category display name")
-    const create = this.widget("primary", "Create category"); create.type = "submit"
-    form.append(this.widget("label", "Identity"), id, this.widget("label", "Display name"), display, create)
-    form.addEventListener("submit", event => {
-      event.preventDefault()
-      this.edit({kind: "category", action: "define", value: id.value, display: display.value})
-    })
-    el.replaceChildren(form)
-    for (const category of entries) {
-      const row = html("section", undefined, "cw-category-row")
-      row.append(html("h3", category.display), html("p", category.id + " · " + category.count + " references" +
-        (category.declared ? "" : " · inferred from project source"), "cw-muted"))
-      const labelForm = html("form", undefined, "cw-inline-form")
-      const labelInput = this.valueInput({base: "string", required: true}, category.display, "Display name for " + category.id)
-      const labelSave = this.widget("button", category.declared ? "Set label" : "Declare category"); labelSave.type = "submit"
-      labelForm.append(labelInput, labelSave)
-      labelForm.addEventListener("submit", event => {
-        event.preventDefault()
-        this.edit({kind: "category", action: "define", value: category.id, display: labelInput.value})
-      })
-      const renameForm = html("form", undefined, "cw-inline-form")
-      const newId = this.valueInput({base: "symbol", required: true}, category.id, "Rename category " + category.id)
-      const rename = this.widget("button", "Rename identity"); rename.type = "submit"
-      renameForm.append(newId, rename)
-      renameForm.addEventListener("submit", event => {
-        event.preventDefault()
-        this.edit({kind: "category", action: "rename", value: category.id, new_value: newId.value})
-      })
-      row.append(labelForm, renameForm)
-      if (category.declared && category.count === 0) row.append(this.button("Delete category", () => {
-        if (window.confirm("Delete unused category " + category.id + "?")) this.edit({kind: "category", action: "delete", value: category.id})
-      }, "cw-button cw-danger"))
-      el.append(row)
+    const catalogs = this.projection.catalogs || []
+    el.replaceChildren()
+    if (!catalogs.length) { el.append(html("p", "No classification catalogs declared in the Meta-DSL.", "cw-muted")); return }
+    for (const catalog of catalogs) {
+      const section = html("section", undefined, "cw-category-row")
+      section.append(html("h2", title(catalog.definition)))
+      const formFor = entry => {
+        const form = html("form", undefined, "cw-create-form")
+        const id = entry ? null : this.valueInput({base: "symbol", required: true}, "", "Catalog identity")
+        if (id) form.append(this.widget("label", "Identity"), id)
+        const fields = catalog.properties.map(property => {
+          const input = this.valueInput(property, entry?.fields?.[property.name], title(property.name))
+          form.append(this.widget("label", title(property.name)), input)
+          return [property, input]
+        })
+        const submit = this.widget("primary", entry ? "Save entry" : "Create entry"); submit.type = "submit"
+        form.append(submit)
+        form.addEventListener("submit", event => {
+          event.preventDefault()
+          const values = Object.fromEntries(fields.filter(([property, input]) => property.required || input.value !== "").map(([property, input]) => [property.name, input.value]))
+          this.edit({kind: "catalog", action: "define", catalog: catalog.definition, value: entry?.id || id.value, fields: values})
+        })
+        return form
+      }
+      section.append(formFor(null))
+      for (const entry of catalog.entries) {
+        const row = html("section", undefined, "cw-category-row")
+        row.append(html("h3", entry.display), html("p", entry.id + " · " + entry.count + " classification references", "cw-muted"), formFor(entry))
+        const renameForm = html("form", undefined, "cw-inline-form")
+        const newId = this.valueInput({base: "symbol", required: true}, entry.id, "Rename identity")
+        const rename = this.widget("button", "Rename identity"); rename.type = "submit"
+        renameForm.append(newId, rename)
+        renameForm.addEventListener("submit", event => {
+          event.preventDefault()
+          this.edit({kind: "catalog", action: "rename", catalog: catalog.definition, value: entry.id, new_value: newId.value})
+        })
+        row.append(renameForm)
+        if (entry.count === 0) row.append(this.button("Delete entry", () => {
+          if (window.confirm("Delete unused entry " + entry.id + "?")) this.edit({kind: "catalog", action: "delete", catalog: catalog.definition, value: entry.id})
+        }, "cw-button cw-danger"))
+        section.append(row)
+      }
+      el.append(section)
     }
   }
   renderCreate(el = this.targets.create, definitions = this.projection.definitions || [], state = this) {
@@ -1027,7 +1062,7 @@ export class WorkbenchView {
     const definition = definitions.find(candidate => candidate.name === state.createType)
     type.addEventListener("change", () => { state.createType = type.value; this.renderCreate(el, definitions, state) })
     if (definition.properties.some(property => property.required && property.choices?.length === 0)) {
-      form.append(html("p", "Create a category in the Categories tab first.", "cw-muted"))
+      form.append(html("p", "Create the required classification entries in the Classifications tab first.", "cw-muted"))
       el.replaceChildren(form); return
     }
     const id = this.valueInput({base: "symbol", required: true}, "", "New record identity")

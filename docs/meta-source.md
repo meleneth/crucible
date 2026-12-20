@@ -49,11 +49,59 @@ interpolations, splats and assignments are invalid.
     end
 
 Optional vocabulary, grammar and affordances sections use the restricted
-forms of the existing trusted builders. A symbol property with
-`catalog: :classification` selects a managed catalog definition having
-one string display property. The category editor discovers its definition
-and all referencing fields through the contract rather than knowing item
-or category by name.
+forms of the existing trusted builders.
+
+## Independent classification catalogs
+
+Declare as many named catalogs as the model needs. Every catalog has an
+implicit required string `display` field and can declare additional typed
+scalar metadata. A classification is a typed reference to one such catalog;
+its identity is a symbol, not an ordinal or arbitrary text.
+
+    domain :workshop do
+      semantic_type :rank, base: :integer, minimum: 1
+      catalog :material do
+        property :rank, :rank
+      end
+      catalog :form do
+      end
+      catalog :habitat do
+      end
+      definition :item do
+        property :display, :string
+        classification :material, catalog: :material, required: false
+        classification :form, catalog: :form
+      end
+      definition :fish do
+        property :display, :string
+        classification :habitat, catalog: :habitat
+      end
+    end
+
+Project data declares entries independently of their use:
+
+    material :iron do
+      display "Iron"
+      rank 2
+    end
+    form :ore do
+      display "Ore"
+    end
+    item :iron_ore do
+      display "Iron ore"
+      material :iron
+      form :ore
+    end
+
+Definitions can reference any number of independent catalogs. The
+Classifications tab derives entry forms from the catalog's metadata and
+record editors provide scoped dropdowns. Required references must exist;
+optional references can be absent. Renaming an entry rewrites project data
+references in one source transaction; deleting a referenced entry is rejected.
+Explicit matrix selectors in the Meta-DSL are separate authored rules;
+renaming their entry requires updating those rules, and unresolved selectors
+are flagged in the matrix. Catalog entries are not automatically generated
+from usages. Numeric rank is metadata rather than identity.
 
 Rovlem, Fairlanes design lab and custom domain are starter options. The
 Fairlanes template is a design fixture, not a native runtime or DSL adapter.
@@ -66,8 +114,7 @@ are ordered and titled by the compiled view. Switching views and selecting
 records are local operations; graph and coverage selections are independent
 unless synchronize_selection is declared. The source-authoring inspector
 remains accessible in every view. Starting resources are shared project
-context and each view reports ignored resources. One catalog definition is
-supported.
+context and each view reports ignored resources.
 Required and optional single/collection relationships can be supplied during
 record creation, with typed target selectors and edge attribute controls.
 Optional fields can be inserted or removed where their declaration has
@@ -206,7 +253,7 @@ Sibling order is the order of the declarations. Layout bindings are
 `stack`, `columns` and `detail`; visibility is `always`, `selected`,
 `current` (the projection matches the draft) or `stale`. Each component may
 supply a display label. Record widgets optionally filter to a declared
-definition. Catalog definitions are managed through the category editor.
+definition. Catalog definitions are managed through the classification catalog editor.
 
 | Widget | Binding | Command |
 | --- | --- | --- |
@@ -220,7 +267,8 @@ definition. Catalog definitions are managed through the category editor.
 | coverage_matrix | coverage | select |
 | audit_panel | audit | — |
 | starting_resources | seeds | change_seeds |
-| category_editor | categories | edit_categories |
+| catalog_editor | catalogs | edit_catalogs |
+| classification_matrix | query | — |
 | message | none | — |
 
 Analytical components automatically request their corresponding projection
@@ -234,8 +282,8 @@ part of the normal Meta-DSL revision, without a new persistence model.
 The Rovlem, Fairlanes, custom and language-design starters include example
 surfaces. The language-design dataset now also describes the surface grammar
 and choice providers, making new layouts editable through the structured
-Meta-DSL editor. The bounded preview record limit is 256, accommodating the
-expanded bootstrapped dataset.
+Meta-DSL editor. The bounded preview record limit is 256 for project data and 512 for the
+bootstrapped language dataset.
 
 ## Named queries and derived bindings
 
@@ -246,11 +294,13 @@ dependency report. There is no JavaScript predicate evaluator, SQL, or authored
 Ruby execution.
 
     query :materials, from: :item do
-      where :tier, :gte, 2
-      column :tier
+      calculate :tier_rank, [:catalog, :tier, :rank]
+      calculate :tier_label, [:catalog, :tier, :display]
+      where :tier_rank, :gte, 2
+      column :tier_label
       column :category
       metric :progression_state, label: "Acquisition"
-      order_by :tier
+      order_by :tier_rank
       group_by :category
     end
 
@@ -592,3 +642,29 @@ parameter-grid search, multivariable optimizer, or a modification to the
 production scheduler. It can evaluate nonlinear or discontinuous effects
 expressible through existing typed queries, including changing filter
 membership. Production-plan parameter bindings are a separate future layer.
+
+
+## Classification coverage matrices
+
+A named query may audit combinations across two independent catalog-backed
+fields. The axes default to all declared entries, or may specify ordered
+`row_values` and `column_values` subsets. Expected and excluded cells are
+explicit design intent, not inferred from existing records.
+
+    query :family_coverage, from: :item do
+      matrix :material, :category, column_values: [:ore, :bar, :weapon, :armor]
+      expect_cells :iron, [:ore, :bar, :weapon, :armor]
+      expect_cells :copper, [:ore, :bar, :weapon, :armor]
+      expect_cells :tin, [:ore, :bar]
+      exclude_cells :tin, [:weapon, :armor]
+    end
+
+    component :families, widget: :classification_matrix, binding: :query,
+      query: :family_coverage
+
+The engine projects present/missing expected combinations, excluded (N/A)
+or unexpected combinations, and unspecified/unplanned combinations. It
+includes record identities and counts for each cell, counts for incompletely
+classified and out-of-scope records, and unresolved-rule diagnostics.
+Axes are limited to 64 entries each, and authored rules to 1024 cells.
+This is an audit tool, not an automatic record-template generator.

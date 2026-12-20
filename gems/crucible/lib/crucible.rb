@@ -46,6 +46,13 @@ module Crucible
       insert(@definitions, name, builder.data)
     end
 
+    def catalog(name, &block)
+      builder = DefinitionBuilder.new(@vocabulary)
+      builder.property(:display, :string)
+      builder.instance_eval(&block) if block
+      insert(@definitions, name, builder.data.merge(catalog: true))
+    end
+
     def dependency_view(name, processes:, focus:, roles: DependencyGraph::ROLES, adjacent_by: [])
       insert(@dependency_views, name, {
         processes: Array(processes).map(&:to_sym),
@@ -85,6 +92,10 @@ module Crucible
 
     def property(name, type, **metadata)
       field(name, :properties, {type: type.to_sym, **metadata})
+    end
+
+    def classification(name, catalog: name, required: true)
+      property(name, :symbol, catalog: catalog, required: required)
     end
 
     def relationship(name, target:, many: false, required: true, kind: :reference, attributes: {},
@@ -162,16 +173,21 @@ module Crucible
         validate_descriptor!(resolve_type(name), descriptor)
       end
       definitions.each_value do |definition|
+        if definition[:catalog]
+          display = definition[:properties][:display]
+          unless display && display.fetch(:required, true) && resolve_type(display[:type])[:base] == :string &&
+                 definition[:relationships].empty? && definition[:operations].empty? &&
+                 definition[:properties].values.none? { |property| property.key?(:catalog) }
+            raise Invalid, "Catalog entries may only declare scalar properties"
+          end
+        end
         definition[:properties].each_value do |p|
           type = resolve_type(p.fetch(:type))
           validate_descriptor!(type, p)
           next unless p.key?(:catalog)
           catalog = definitions[p[:catalog]]
-          unless type[:base] == :symbol && catalog &&
-                 catalog[:properties].keys == [:display] &&
-                 resolve_type(catalog[:properties][:display][:type])[:base] == :string &&
-                 catalog[:relationships].empty?
-            raise Invalid, "Catalog requires a symbol property and a definition with only a string display field"
+          unless type[:base] == :symbol && catalog && catalog[:catalog]
+            raise Invalid, "Classification requires a symbol property and a declared catalog"
           end
         end
         definition[:relationships].each_value do |r|
@@ -208,6 +224,8 @@ module Crucible
       end
     end
     private :validate_descriptor!
+
+    def catalogs = schema[:definitions].keys.select { |name| schema[:definitions][name][:catalog] }.freeze
 
     def dependency_view(name)
       schema.fetch(:dependency_views, {}).fetch(name.to_sym) { raise Invalid, "Unknown dependency view #{name}" }
@@ -380,6 +398,12 @@ module Crucible
             next
           end
           raise Invalid, "Invalid #{name}" unless domain.check_value(record[name], descriptor)
+          if definition[:catalog] && name == :display && record[name].strip.empty?
+            raise Invalid, "Catalog display name cannot be blank"
+          end
+          if descriptor[:catalog] && !records.key?([descriptor[:catalog], record[name]])
+            raise Invalid, "Missing classification #{descriptor[:catalog]}:#{record[name]}"
+          end
         end
         relationships.each do |name, descriptor|
           value = record[name]

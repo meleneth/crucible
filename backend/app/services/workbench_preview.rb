@@ -27,9 +27,7 @@ class WorkbenchPreview
     @catalog_fields = @domain.schema[:definitions].flat_map do |type, definition|
       definition[:properties].filter_map { |field, spec| [type, field, spec[:catalog]] if spec[:catalog] }
     end
-    catalogs = @catalog_fields.map(&:last).uniq
-    raise Crucible::Invalid, "Browser workbench supports one category catalog" if catalogs.size > 1
-    @catalog_definition = catalogs.first
+    @catalog_definitions = @domain.catalogs
   end
 
   def initial
@@ -46,8 +44,8 @@ class WorkbenchPreview
     raise Crucible::Invalid, "Stale source revision" unless revision == document.revision
     initial = resolve_seeds(document, seeds)
     case operation[:kind]
-    when "category"
-      updated = edit_category(document, operation, revision)
+    when "catalog"
+      updated = edit_catalog(document, operation, revision)
     when "members"
       updated = edit_members(document, operation, revision)
     when "create"
@@ -61,14 +59,14 @@ class WorkbenchPreview
       updated = document.unset_field(key, identifier(operation[:field]), expected_revision: revision)
     when "delete"
       key = resolve_key(document, operation[:id])
-      raise Crucible::Invalid, "Use the category editor" if key.first == @catalog_definition
+      raise Crucible::Invalid, "Use the catalog editor" if @catalog_definitions.include?(key.first)
       updated = document.edit(remove: [key], expected_revision: revision)
       initial = initial.reject { |seed| seed == key }
     when "attribute"
       updated = edit_attribute(document, operation, revision)
     when "rename"
       key = resolve_key(document, operation[:id])
-      raise Crucible::Invalid, "Use the category editor" if key.first == @catalog_definition
+      raise Crucible::Invalid, "Use the catalog editor" if @catalog_definitions.include?(key.first)
       name = identifier(operation[:value])
       updated = document.rename(key, name, expected_revision: revision)
       initial = initial.map { |seed| seed == key ? [key.first, name] : seed }
@@ -178,9 +176,7 @@ class WorkbenchPreview
     field = properties.keys.find { |name| name.to_s == operation[:field] }
     raise Crucible::Invalid, "Unknown editable property" unless field
     value = decode_value(operation[:value], properties.fetch(field))
-    if catalog_field?(key.first, field)
-      require_category!(document, value)
-    end
+    raise Crucible::Invalid, "Use the catalog editor" if @catalog_definitions.include?(key.first)
     document.set_field(key, field, value, expected_revision: revision)
   end
 
@@ -206,9 +202,8 @@ class WorkbenchPreview
     type = @domain.schema[:definitions].keys.find { |name| name.to_s == operation[:definition] }
     raise Crucible::Invalid, "Unknown definition" unless type
     definition = @domain.definition(type)
-    raise Crucible::Invalid, "Use the category editor" if type == @catalog_definition
+    raise Crucible::Invalid, "Use the catalog editor" if @catalog_definitions.include?(type)
     fields = decode_fields(operation[:fields], definition[:properties])
-    fields.each { |field, value| require_category!(document, value) if catalog_field?(type, field) }
     relationships = object!(operation[:relationships] || {}, definition[:relationships].keys.map(&:to_s))
     definition[:relationships].each do |name, descriptor|
       next unless relationships.key?(name.to_s)
@@ -225,81 +220,75 @@ class WorkbenchPreview
     document.edit(insert: {key => fields}, expected_revision: revision)
   end
 
-  # Legacy source can still use implicit category symbols. Declared categories
-  # persist even with zero items, and the editor never creates a second taxonomy.
-  def category_catalog? = !@catalog_definition.nil?
-
-  def catalog_field?(type, field)
-    @catalog_fields.include?([type, field, @catalog_definition])
-  end
-
-  def categories(document)
-    return [] unless category_catalog?
+  def catalog_entries(document, type)
     records = document.workspace.records
     counts = Hash.new(0)
     records.each do |key, record|
-      @catalog_fields.each do |type, field, _|
-        counts[record[field]] += 1 if key.first == type && record.key?(field)
+      @catalog_fields.each do |owner, field, catalog|
+        counts[record[field]] += 1 if catalog == type && key.first == owner && record.key?(field)
       end
     end
-    ids = (counts.keys + records.keys.filter_map { |type, id| id if type == @catalog_definition }).uniq.sort_by(&:to_s)
-    ids.map do |id|
-      declared = records[[@catalog_definition, id]]
-      {id: id, display: declared ? declared[:display] : id.to_s.tr("_", " "), declared: !declared.nil?, count: counts[id]}
+    records.filter_map do |(definition, id), fields|
+      {id: id, display: fields[:display], fields: fields, count: counts[id]} if definition == type
+    end.sort_by { |entry| entry[:id].to_s }
+  end
+
+  def property_contract(name, descriptor)
+    resolved = @domain.resolve_type(descriptor.fetch(:type))
+    {name: name, **resolved.merge(descriptor), required: descriptor.fetch(:required, true)}
+  end
+
+  def catalogs(document)
+    @catalog_definitions.map do |type|
+      {definition: type, properties: @domain.definition(type)[:properties].map { |name, spec| property_contract(name, spec) },
+       entries: catalog_entries(document, type)}
     end
   end
 
-  def require_category!(document, id)
-    raise Crucible::Invalid, "Choose an existing category" unless categories(document).any? { |entry| entry[:id] == id }
-  end
-
-  def edit_category(document, operation, revision)
-    raise Crucible::Invalid, "No category catalog in this domain" unless category_catalog?
+  def edit_catalog(document, operation, revision)
+    type = identifier(operation[:catalog])
+    raise Crucible::Invalid, "Unknown catalog" unless @catalog_definitions.include?(type)
     id = identifier(operation[:value])
-    key = [@catalog_definition, id]
-    catalog = categories(document)
-    existing = catalog.find { |entry| entry[:id] == id }
+    key = [type, id]
+    existing = document.workspace.records[key]
+    descriptors = @domain.definition(type)[:properties]
     case operation[:action]
     when "define"
-      unless operation[:display].is_a?(String) && !operation[:display].strip.empty? && operation[:display].bytesize <= 4096
-        raise Crucible::Invalid, "Choose a category display name"
+      fields = decode_fields(operation[:fields], descriptors)
+      unless fields[:display].is_a?(String) && !fields[:display].strip.empty? &&
+             descriptors.all? { |name, spec| !spec.fetch(:required, true) || fields.key?(name) }
+        raise Crucible::Invalid, "Supply a display name and required catalog fields"
       end
-      if existing && existing[:declared]
-        document.edit({[key, :display] => operation[:display]}, expected_revision: revision)
-      else
-        document.edit(insert: {key => {display: operation[:display]}}, expected_revision: revision)
+      return document.edit(insert: {key => fields}, expected_revision: revision) unless existing
+      # Each intermediate AST remains valid. The project service persists only
+      # the final document as one revision.
+      candidate = document
+      fields.each do |field, value|
+        candidate = candidate.set_field(key, field, value, expected_revision: candidate.revision) unless existing[field] == value
       end
+      (existing.keys - fields.keys).each do |field|
+        candidate = candidate.unset_field(key, field, expected_revision: candidate.revision)
+      end
+      candidate
     when "rename"
-      raise Crucible::Invalid, "Unknown category" unless existing
-      new_id = identifier(operation[:new_value])
-      return document if new_id == id
-      raise Crucible::Invalid, "Category already exists" if catalog.any? { |entry| entry[:id] == new_id }
-      changes = document.workspace.records.each_with_object({}) do |(record_key, record), result|
-        @catalog_fields.each do |type, field, _|
-          result[[record_key, field]] = new_id if record_key.first == type && record[field] == id
-        end
-      end
-      candidate = document.edit(changes, expected_revision: revision)
-      if existing[:declared]
-        candidate.rename(key, new_id, expected_revision: candidate.revision)
-      else
-        candidate.edit(insert: {[@catalog_definition, new_id] => {display: existing[:display]}}, expected_revision: candidate.revision)
-      end
+      raise Crucible::Invalid, "Unknown catalog entry" unless existing
+      document.rename(key, identifier(operation[:new_value]), expected_revision: revision)
     when "delete"
-      raise Crucible::Invalid, "Unknown declared category" unless existing && existing[:declared]
-      raise Crucible::Invalid, "Reassign records before deleting this category" if existing[:count].positive?
+      raise Crucible::Invalid, "Unknown catalog entry" unless existing
+      # Workspace validation rejects any dangling classification or relationship.
       document.edit(remove: [key], expected_revision: revision)
     else
-      raise Crucible::Invalid, "Unknown category operation"
+      raise Crucible::Invalid, "Unknown catalog operation"
     end
   end
 
   def creation_contract(document)
-    @domain.schema[:definitions].reject { |type, _| type == @catalog_definition }.map do |type, definition|
+    @domain.schema[:definitions].reject { |type, _| @catalog_definitions.include?(type) }.map do |type, definition|
       properties = definition[:properties].map do |name, descriptor|
-        resolved = @domain.resolve_type(descriptor.fetch(:type))
-        property = {name: name, **resolved.merge(descriptor), required: descriptor.fetch(:required, true)}
-        property[:choices] = categories(document).map { |entry| {value: entry[:id], label: entry[:display]} } if catalog_field?(type, name)
+        property = property_contract(name, descriptor)
+        if descriptor[:catalog]
+          property[:choices] = catalog_entries(document, descriptor[:catalog]).map { |entry| {value: entry[:id], label: entry[:display]} }
+        end
         property
       end
       relationships = definition[:relationships].map { |field, descriptor| document.relationship_contract(field, descriptor) }
@@ -355,7 +344,7 @@ class WorkbenchPreview
       surfaces
     end
     {source: document.source, revision: document.revision, meta_source: @contract.source, meta_revision: @contract.revision,
-     contract: @contract.schema, meta_editor: Crucible::MetaDocument.new(@contract.source).snapshot, category_catalog: @catalog_definition, seeds: seeds, snapshot: snapshot, definitions: creation_contract(document), categories: categories(document),
+     contract: @contract.schema, meta_editor: Crucible::MetaDocument.new(@contract.source).snapshot, catalogs: catalogs(document), seeds: seeds, snapshot: snapshot, definitions: creation_contract(document),
      charts: charts, editor_design: editor_design}
   end
 end

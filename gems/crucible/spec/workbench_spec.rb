@@ -36,7 +36,7 @@ RSpec.describe Crucible::Workbench do
     result = workbench.snapshot(source, catalog: true)
     catalog = result[:views][:materials][:inspectors]
     expect(catalog.find { |row| row[:id] == iron }[:data][:unconnected_peers]).to eq([[:item, :tin]])
-    expect(catalog.map { |row| row[:id] }).to eq(source.workspace.dependency_graph(:production).nodes)
+    expect(catalog.map { |row| row[:id] }).to eq(source.workspace.records.keys.sort_by { |id| id.map(&:to_s) })
     expect(workbench.snapshot(source)[:views][:materials]).not_to have_key(:inspectors)
   end
 

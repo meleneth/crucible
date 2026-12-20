@@ -236,13 +236,25 @@ module Crucible
         
         domain :rovlem_progression do
           semantic_type :positive_count, base: :integer, minimum: 1
-          definition :category do
+          catalog :category do
+          end
+          catalog :tier do
+            property :rank, :positive_count
+          end
+          catalog :material do
+            property :rank, :positive_count
+          end
+          catalog :habitat do
+          end
+          definition :fish do
             property :display, :string
+            classification :habitat
           end
           definition :item do
             property :display, :string
-            property :category, :symbol, catalog: :category
-            property :tier, :positive_count
+            classification :category
+            classification :tier
+            classification :material, required: false
             property :unit_value, :decimal, minimum: 0, required: false
             property :acquisition_seconds, :decimal, minimum: 0, required: false
           end
@@ -317,17 +329,29 @@ module Crucible
             audit_panel
             synchronize_selection
             query :material_catalog, from: :item do
+              calculate :tier_rank, [:catalog, :tier, :rank]
+              calculate :tier_label, [:catalog, :tier, :display]
+              calculate :material_label, [:catalog, :material, :display]
               column :category
-              column :tier
+              column :tier_label
+              column :material_label
               metric :progression_state, label: "Acquisition"
-              order_by :tier
+              order_by :tier_rank
               group_by :category
               aggregate :average_value, :mean, :unit_value, label: "Mean unit value"
               aggregate :priced, :count_present, :unit_value, label: "Priced materials"
             end
+            query :family_coverage, from: :item do
+              matrix :material, :category, column_values: [:ore, :bar, :weapon, :armor]
+              expect_cells :iron, [:ore, :bar, :weapon, :armor]
+              expect_cells :copper, [:ore, :bar, :weapon, :armor]
+              expect_cells :tin, [:ore, :bar]
+              exclude_cells :tin, [:weapon, :armor]
+            end
             query :missing_sources, based_on: :material_catalog do
               audit :missing_producers
-              column :tier
+              column :tier_label
+              column :material_label
               metric :downstream, label: "Downstream records"
               order_by :downstream, metric: true, direction: :desc
             end
@@ -390,7 +414,8 @@ module Crucible
                 component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
                 component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
                 component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
-                component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
+                component :catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
+                component :family_coverage, widget: :classification_matrix, binding: :query, query: :family_coverage, display: "Material and item-form coverage"
                 component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
                 layout :checks, binding: :columns do
                   component :coverage, widget: :coverage_matrix, binding: :coverage, command: :select, display: "Material coverage"
@@ -444,13 +469,25 @@ module Crucible
     def self.rovlem_progression
       Crucible.domain(:rovlem_progression, vocabulary: rovlem_progression_vocabulary) do
         semantic_type :positive_count, base: :integer, minimum: 1
-        definition :category do
+        catalog :category do
+        end
+        catalog :tier do
+          property :rank, :positive_count
+        end
+        catalog :material do
+          property :rank, :positive_count
+        end
+        catalog :habitat do
+        end
+        definition :fish do
           property :display, :string
+          classification :habitat
         end
         definition :item do
           property :display, :string
-          property :category, :symbol, catalog: :category
-          property :tier, :positive_count
+          classification :category
+          classification :tier
+          classification :material, required: false
           property :unit_value, :decimal, minimum: 0, required: false
           property :acquisition_seconds, :decimal, minimum: 0, required: false
         end
@@ -528,17 +565,29 @@ module Crucible
           audit_panel
           synchronize_selection
           query :material_catalog, from: :item do
+            calculate :tier_rank, [:catalog, :tier, :rank]
+            calculate :tier_label, [:catalog, :tier, :display]
+            calculate :material_label, [:catalog, :material, :display]
             column :category
-            column :tier
+            column :tier_label
+            column :material_label
             metric :progression_state, label: "Acquisition"
-            order_by :tier
+            order_by :tier_rank
             group_by :category
             aggregate :average_value, :mean, :unit_value, label: "Mean unit value"
             aggregate :priced, :count_present, :unit_value, label: "Priced materials"
           end
+          query :family_coverage, from: :item do
+            matrix :material, :category, column_values: [:ore, :bar, :weapon, :armor]
+            expect_cells :iron, [:ore, :bar, :weapon, :armor]
+            expect_cells :copper, [:ore, :bar, :weapon, :armor]
+            expect_cells :tin, [:ore, :bar]
+            exclude_cells :tin, [:weapon, :armor]
+          end
           query :missing_sources, based_on: :material_catalog do
             audit :missing_producers
-            column :tier
+            column :tier_label
+            column :material_label
             metric :downstream, label: "Downstream records"
             order_by :downstream, metric: true, direction: :desc
           end
@@ -601,7 +650,8 @@ module Crucible
               component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
               component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
               component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
-              component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
+              component :catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
+              component :family_coverage, widget: :classification_matrix, binding: :query, query: :family_coverage, display: "Material and item-form coverage"
               component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
               layout :checks, binding: :columns do
                 component :coverage, widget: :coverage_matrix, binding: :coverage, command: :select, display: "Material coverage"
@@ -615,33 +665,108 @@ module Crucible
 
     def self.rovlem_compact_source
       <<~RUBY
+        category :ore do
+          display "Ore"
+        end
+        category :fuel do
+          display "Fuel"
+        end
+        category :bar do
+          display "Bar"
+        end
+        category :tool do
+          display "Tool"
+        end
+        category :machine do
+          display "Machine"
+        end
+        category :component do
+          display "Component"
+        end
+        category :byproduct do
+          display "Byproduct"
+        end
+        category :weapon do
+          display "Weapon"
+        end
+        category :armor do
+          display "Armor"
+        end
+        tier :basic do
+          display "Basic"
+          rank 1
+        end
+        tier :metalworking do
+          display "Metalworking"
+          rank 2
+        end
+        tier :advanced do
+          display "Advanced"
+          rank 3
+        end
+        material :iron do
+          display "Iron"
+          rank 2
+        end
+        material :tin do
+          display "Tin"
+          rank 1
+        end
+        material :copper do
+          display "Copper"
+          rank 1
+        end
+        habitat :lake do
+          display "Lake"
+        end
+        habitat :river do
+          display "River"
+        end
+        habitat :ocean do
+          display "Ocean"
+        end
         item :ore do
           label "Iron ore"
           category :ore
-          tier 2
+          tier :metalworking
+          material :iron
           unit_value 2.0
           acquisition_seconds 3.0
         end
         item :coal do
           label "Coal"
           category :fuel
-          tier 1
+          tier :basic
           unit_value 3.0
           acquisition_seconds 2.0
         end
         item :iron do
           label "Iron bars"
           category :bar
-          tier 2
+          tier :metalworking
+          material :iron
           unit_value 9.0
           acquisition_seconds 8.0
         end
         item :tin do
           label "Tin bars"
           category :bar
-          tier 2
+          tier :metalworking
+          material :tin
           unit_value 7.0
           acquisition_seconds 4.0
+        end
+        fish :perch do
+          display "Perch"
+          habitat :lake
+        end
+        fish :trout do
+          display "Trout"
+          habitat :river
+        end
+        fish :herring do
+          display "Herring"
+          habitat :ocean
         end
         milestone :smithing_20 do
           display "Smithing 20"
@@ -670,50 +795,114 @@ module Crucible
     # isolated peer, a missing producer and an unseeded circular progression.
     def self.rovlem_progression_source
       <<~RUBY
+        category :ore do
+          display "Ore"
+        end
+        category :fuel do
+          display "Fuel"
+        end
+        category :bar do
+          display "Bar"
+        end
+        category :tool do
+          display "Tool"
+        end
+        category :machine do
+          display "Machine"
+        end
+        category :component do
+          display "Component"
+        end
+        category :byproduct do
+          display "Byproduct"
+        end
+        category :weapon do
+          display "Weapon"
+        end
+        category :armor do
+          display "Armor"
+        end
+        tier :basic do
+          display "Basic"
+          rank 1
+        end
+        tier :metalworking do
+          display "Metalworking"
+          rank 2
+        end
+        tier :advanced do
+          display "Advanced"
+          rank 3
+        end
+        material :iron do
+          display "Iron"
+          rank 2
+        end
+        material :tin do
+          display "Tin"
+          rank 1
+        end
+        material :copper do
+          display "Copper"
+          rank 1
+        end
+        habitat :lake do
+          display "Lake"
+        end
+        habitat :river do
+          display "River"
+        end
+        habitat :ocean do
+          display "Ocean"
+        end
         item :ore do
           display "Iron ore"
           category :ore
-          tier 2
+          tier :metalworking
+          material :iron
         end
         item :coal do
           display "Coal"
           category :fuel
-          tier 1
+          tier :basic
         end
         item :iron do
           display "Iron bars"
           category :bar
-          tier 2
+          tier :metalworking
+          material :iron
         end
         item :tin do
           display "Tin bars"
           category :bar
-          tier 2
+          tier :metalworking
+          material :tin
         end
         item :axe do
           display "Iron axe"
           category :tool
-          tier 2
+          tier :metalworking
+          material :iron
         end
         item :oil do
           display "Machine oil"
           category :fuel
-          tier 2
+          tier :metalworking
         end
         item :machine do
           display "Machine"
           category :machine
-          tier 2
+          tier :metalworking
         end
         item :gear do
           display "Machine gear"
           category :component
-          tier 2
+          tier :metalworking
         end
         item :slag do
           display "Slag"
           category :byproduct
-          tier 2
+          tier :metalworking
         end
         milestone :smithing_20 do
           display "Smithing 20"

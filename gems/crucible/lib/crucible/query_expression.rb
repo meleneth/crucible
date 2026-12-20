@@ -101,6 +101,13 @@ module Crucible
             @calculation_type.call(field)
           end
           {op: op, type: type, field: field}
+        when :catalog
+          arity!(op, args, 2)
+          field, member = args.map { |value| Query.identifier!(value) }
+          descriptor = @domain.definition(definition)[:properties].fetch(field) { raise Invalid, "Unknown classification #{field}" }
+          catalog = descriptor[:catalog] || raise(Invalid, "Expected classification #{field}")
+          type = descriptor_type(@domain.definition(catalog)[:properties], member)
+          {op: op, type: type, field: field, catalog: catalog, member: member}
         when :related
           arity!(op, args, 2)
           relationship = Query.identifier!(args.first)
@@ -165,6 +172,9 @@ module Crucible
         when :param then @parameters.fetch(node[:field])
         when :field then @workspace.records.fetch(id)[node[:field]]
         when :edge then edge.fetch(:attributes)[node[:field]]
+        when :catalog
+          reference = @workspace.records.fetch(id)[node[:field]]
+          @workspace.records.fetch([node[:catalog], reference])[node[:member]] unless reference.nil?
         when :metric then @metric.call(id, node[:field])
         when :calc then calculation.call(node[:field])
         when :related

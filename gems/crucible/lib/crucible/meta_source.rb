@@ -14,8 +14,9 @@ module Crucible
       vocabulary: {semantic: :concept},
       concept: {references: nil, role: nil, collection: nil, optional: nil,
                 alternatives: nil, kind: nil, attribute: nil},
-      domain: {semantic_type: nil, definition: :definition, dependency_view: nil, projection: :projection},
-      definition: {property: nil, relationship: nil, uses: nil, consumes: nil,
+      domain: {semantic_type: nil, definition: :definition, catalog: :catalog, dependency_view: nil, projection: :projection},
+      catalog: {property: nil},
+      definition: {property: nil, classification: nil, relationship: nil, uses: nil, consumes: nil,
                    produces: nil, requires: nil, capability: nil, cost: nil,
                    unlocks: nil, operation: nil},
       projection: {processes: nil, focus: nil, roles: nil, peers: :peers},
@@ -27,7 +28,7 @@ module Crucible
       workbench: {view: :view},
       view: WorkbenchViewBuilder::PANEL_KINDS.to_h { |kind| [kind, nil] }.merge(synchronize_selection: nil, surface: :surface, query: :query, parameter: nil, scenario: nil, sweep: nil, plan: :plan),
       plan: {recipe: nil, external: nil},
-      query: {where: nil, where_metric: nil, audit: nil, column: nil, metric: nil, order_by: nil, group_by: nil, calculate: nil, aggregate: nil, compare_scenarios: nil, compare_sweep: nil},
+      query: {where: nil, where_metric: nil, audit: nil, column: nil, metric: nil, order_by: nil, group_by: nil, calculate: nil, aggregate: nil, compare_scenarios: nil, compare_sweep: nil, matrix: nil, expect_cells: nil, exclude_cells: nil},
       surface: {layout: :layout},
       layout: {layout: :layout, component: nil}
     })

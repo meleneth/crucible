@@ -638,3 +638,23 @@ test("sensitivity widget switches metrics using authoritative deltas and slopes"
     assert.equal(rerender.children[4].value, "0")
   } finally {globalThis.document = previousDocument}
 })
+
+test("classification matrix displays authoritative coverage distinctions", () => {
+  const {view} = setup()
+  const element = (tag, text) => ({tag, text, dataset: {}, children: [], append(...children) {this.children.push(...children)}})
+  const previousDocument = globalThis.document
+  globalThis.document = {createElement: element}
+  view.widget = kind => element(kind)
+  view.tablePart = (tag, text) => element(tag, text)
+  try {
+    const parent = element("div")
+    view.renderClassificationMatrix(parent, {status: "ready", missing_rows: [], missing_columns: [], unresolved_rules: [],
+      rows: [{id: "tin", label: "Tin"}], columns: [{id: "ore", label: "Ore"}, {id: "bar", label: "Bar"}, {id: "weapon", label: "Weapon"}],
+      cells: [[{status: "missing", count: 0}, {status: "present", count: 2}, {status: "not_applicable", count: 0}]],
+      unclassified: 1, outside_axes: 0})
+    const cells = parent.children[0].children[0].children[1].children[0].children
+    assert.deepEqual(cells.map(cell => cell.text), ["Tin", "Missing", "Present · 2", "N/A"])
+    assert.deepEqual(cells.slice(1).map(cell => cell.dataset.coverage), ["missing", "present", "not_applicable"])
+    assert.match(parent.children[1].textContent, /1 incompletely classified/)
+  } finally {globalThis.document = previousDocument}
+})

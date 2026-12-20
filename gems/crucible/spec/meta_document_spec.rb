@@ -27,7 +27,7 @@ RSpec.describe Crucible::MetaDocument do
     grammar = snapshot[:tree].find { |node| node[:token] == :grammar }
     item, action = grammar[:children]
     scoped = snapshot[:choices][:scoped]
-    expect(scoped[item[:path].join(".")][:fields]).to contain_exactly(":category", ":display", ":tier", ":unit_value", ":acquisition_seconds")
+    expect(scoped[item[:path].join(".")][:fields]).to contain_exactly(":category", ":display", ":tier", ":unit_value", ":acquisition_seconds", ":material")
     expect(scoped[action[:path].join(".")][:relationships]).to include(":inputs", ":outputs", ":requirements")
     expect(scoped[action[:path].join(".")][:relationships]).not_to include(":display", ":tier")
     incomplete = described_class.new("domain :draft do\n  definition :uncompiled do\n  end\nend\n")
@@ -51,11 +51,11 @@ RSpec.describe Crucible::MetaDocument do
   it "patches an authored declaration header without touching neighboring bytes" do
     domain = document.snapshot[:tree].find { |node| node[:token] == :domain }
     definition = domain[:children].find { |node| node[:arguments] == [":item"] }
-    property = definition[:children].find { |node| node[:arguments] == [":tier", ":positive_count"] }
+    property = definition[:children].find { |node| node[:arguments] == [":unit_value", ":decimal"] }
     updated = document.edit({"kind" => "replace", "path" => property[:path],
-      "arguments" => [":tier", ":positive_count"], "keywords" => {"maximum" => "10"}}, expected_revision: document.revision)
-    expect(updated.source).to eq(source.sub("property :tier, :positive_count", "property :tier, :positive_count, maximum: 10"))
-    expect(Crucible::MetaSource.new(updated.source).domain.definition(:item)[:properties][:tier][:maximum]).to eq(10)
+      "arguments" => [":unit_value", ":decimal"], "keywords" => {"maximum" => "10"}}, expected_revision: document.revision)
+    expect(updated.source).to eq(source.sub("property :unit_value, :decimal, minimum: 0, required: false", "property :unit_value, :decimal, maximum: 10"))
+    expect(Crucible::MetaSource.new(updated.source).domain.definition(:item)[:properties][:unit_value][:maximum]).to eq(10)
     expect(document.source).to eq(source)
   end
 

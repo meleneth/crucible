@@ -338,6 +338,11 @@ module Crucible
       raise Invalid, "Identity already exists" if workspace.records.key?([key.first, new_id])
       patches = [[first, last, encode(new_id)]]
       workspace.records.each do |source_key, record|
+        domain.definition(source_key.first)[:properties].each do |field, property|
+          next unless property[:catalog] == key.first && record[field] == key.last
+          from, to = @ranges.fetch([source_key, field]) { raise Invalid, "Unsupported classification address" }
+          patches << [from, to, encode(new_id)]
+        end
         domain.definition(source_key.first)[:relationships].each do |field, relationship|
           workspace.entries_for(record[field], relationship).each_with_index do |entry, index|
             next unless entry[:target] == key

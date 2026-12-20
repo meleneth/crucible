@@ -15,11 +15,11 @@ module CrucibleFrontend
         derive(:candidate, from: %i[source meta_source seeds]) do |source, meta_source, seeds|
           WorkbenchPreview.new(meta_source: meta_source).preview(source: source, seeds: seeds)
         end
-        derive(:content, from: [:candidate]) { |candidate| [candidate[:category_catalog], Projection.all_content(candidate)] }
-        derive(:categories, from: [:candidate]) { |candidate| [candidate[:category_catalog], candidate[:categories]] }
+        derive(:content, from: [:candidate]) { |candidate| [candidate[:catalogs].map { |catalog| catalog[:definition] }, Projection.all_content(candidate)] }
+        derive(:categories, from: [:candidate]) { |candidate| candidate[:catalogs] }
         derive(:create, from: [:candidate]) { |candidate| candidate[:definitions] }
         derive(:graph, from: [:candidate]) { |candidate| [candidate[:charts], Projection.analyses(candidate)] }
-        derive(:inspector, from: [:candidate]) { |candidate| [Projection.views(candidate).transform_values { |view| view[:inspectors] }, candidate[:charts], candidate[:definitions], candidate[:seeds], candidate[:category_catalog]] }
+        derive(:inspector, from: [:candidate]) { |candidate| [Projection.views(candidate).transform_values { |view| view[:inspectors] }, candidate[:charts], candidate[:definitions], candidate[:seeds], candidate[:catalogs]] }
         derive(:coverage, from: [:candidate]) { |candidate| [Projection.panels(candidate, :coverage_matrix), Projection.all_content(candidate)] }
         derive(:audit, from: [:candidate]) { |candidate| [Projection.panels(candidate, :audit_panel), Projection.all_content(candidate)] }
         derive(:seed_rows, from: [:candidate]) { |candidate| [candidate[:seeds], Projection.all_content(candidate)] }
@@ -27,7 +27,7 @@ module CrucibleFrontend
           surfaces = Projection.views(candidate).transform_values do |view|
             [view[:surface], view[:queries], view[:plans], view[:inspectors], view[:panels], view[:analysis]] if view[:surface]
           end
-          [surfaces, candidate[:charts], candidate[:definitions], candidate[:categories], candidate[:category_catalog], candidate[:seeds]]
+          [surfaces, candidate[:charts], candidate[:definitions], candidate[:catalogs], candidate[:seeds]]
         end
         region :project_surface, depends_on: [:project_surface]
         region :content, depends_on: [:content]

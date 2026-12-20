@@ -43,7 +43,8 @@ RSpec.describe Crucible::MetaSource do
       source.sub("into: :inputs", "into: :nonexistent"),
       source.sub("projection: :production", "projection: :nonexistent"),
       source + "\nvocabulary do\nend\n",
-      source.sub("catalog: :category", "catalog: :missing")
+      source.sub("classification :category", "classification :category, catalog: :missing")
     ].each { |input| expect { described_class.new(input) }.to raise_error(Crucible::Invalid) }
   end
 end
+

@@ -497,7 +497,7 @@ module Crucible
         variadic false
       end
       argument :definition_property_keyword_catalog do
-        provider :definitions
+        provider :catalog_definitions
         declaration :definition_property
         token :catalog
         placement :keyword
@@ -1095,7 +1095,7 @@ module Crucible
         sources [:domain_semantic_type]
       end
       choice_provider :definitions do
-        sources [:domain_definition]
+        sources [:domain_definition, :domain_catalog]
       end
       choice_provider :concepts do
         sources [:vocabulary_semantic]
@@ -1117,7 +1117,7 @@ module Crucible
         sources [:vocabulary_semantic, :domain_semantic_type]
       end
       choice_provider :fields do
-        sources [:definition_property, :definition_relationship, :definition_uses, :definition_consumes, :definition_produces, :definition_requires, :definition_capability, :definition_cost, :definition_unlocks]
+        sources [:definition_classification, :definition_property, :definition_relationship, :definition_uses, :definition_consumes, :definition_produces, :definition_requires, :definition_capability, :definition_cost, :definition_unlocks]
         binding_scope :grammar_declaration
         source_scope :domain_definition
       end
@@ -1451,7 +1451,7 @@ module Crucible
         value :starting_resources
       end
       choice_provider :project_widgets do
-        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups, :query_summary, :query_compare, :production_plan, :production_pacing, :query_sweep]
+        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :catalog_editor, :query_table, :query_count, :query_groups, :query_summary, :query_compare, :production_plan, :production_pacing, :query_sweep, :classification_matrix]
       end
       choice :none do
         value :none
@@ -1478,7 +1478,7 @@ module Crucible
         value :seeds
       end
       choice_provider :project_bindings do
-        literals [:none, :records, :definitions, :record, :graph, :coverage, :audit, :seeds, :categories, :query, :plan]
+        literals [:none, :records, :definitions, :record, :graph, :coverage, :audit, :seeds, :catalogs, :query, :plan]
       end
       choice :select do
         value :select
@@ -1499,16 +1499,16 @@ module Crucible
         value :change_seeds
       end
       choice_provider :project_commands do
-        literals [:select, :create, :edit_record, :edit_properties, :edit_relationships, :change_seeds, :edit_categories]
+        literals [:select, :create, :edit_record, :edit_properties, :edit_relationships, :change_seeds, :edit_catalogs]
       end
-      choice :category_editor do
-        value :category_editor
+      choice :catalog_editor do
+        value :catalog_editor
       end
-      choice :categories do
-        value :categories
+      choice :catalogs do
+        value :catalogs
       end
-      choice :edit_categories do
-        value :edit_categories
+      choice :edit_catalogs do
+        value :edit_catalogs
       end
       context :query do
         display "Derived query"
@@ -1839,7 +1839,7 @@ module Crucible
       end
       choice_provider :query_fields do
         includes [:query_calculations]
-        sources [:definition_property]
+        sources [:definition_property, :definition_classification]
         binding_scope :view_query
         source_scope :domain_definition
         binding_keyword :from
@@ -1848,7 +1848,7 @@ module Crucible
       end
       choice_provider :query_order_fields do
         includes [:query_calculations]
-        sources [:definition_property]
+        sources [:definition_property, :definition_classification]
         binding_scope :view_query
         source_scope :domain_definition
         binding_keyword :from
@@ -1985,7 +1985,7 @@ module Crucible
         value :count_present
       end
       choice_provider :expression_operators do
-        literals [:field, :edge, :metric, :calc, :param, :related, :add, :subtract, :multiply, :divide, :coalesce, :sum, :product, :mean, :minimum, :maximum, :count, :count_present]
+        literals [:field, :edge, :metric, :calc, :param, :catalog, :related, :add, :subtract, :multiply, :divide, :coalesce, :sum, :product, :mean, :minimum, :maximum, :count, :count_present]
       end
       choice_provider :aggregate_operators do
         literals [:sum, :product, :mean, :minimum, :maximum, :count, :count_present]
@@ -2296,6 +2296,217 @@ module Crucible
       end
       choice :query_sweep do
         value :query_sweep
+      end
+      context :catalog do
+        display "Classification catalog"
+      end
+      declaration :domain_catalog do
+        scope :domain
+        token :catalog
+        child_scope :catalog
+      end
+      argument :domain_catalog_positional_name do
+        declaration :domain_catalog
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      declaration :catalog_property do
+        scope :catalog
+        token :property
+      end
+      argument :catalog_property_positional_name do
+        declaration :catalog_property
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :catalog_property_positional_type do
+        declaration :catalog_property
+        token :type
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+        provider :types
+      end
+      argument :catalog_property_keyword_minimum do
+        declaration :catalog_property
+        token :minimum
+        placement :keyword
+        format :number
+        position 2
+        required false
+        variadic false
+      end
+      argument :catalog_property_keyword_maximum do
+        declaration :catalog_property
+        token :maximum
+        placement :keyword
+        format :number
+        position 3
+        required false
+        variadic false
+      end
+      argument :catalog_property_keyword_required do
+        declaration :catalog_property
+        token :required
+        placement :keyword
+        format :boolean
+        position 4
+        required false
+        variadic false
+      end
+      argument :catalog_property_keyword_unit do
+        declaration :catalog_property
+        token :unit
+        placement :keyword
+        format :literal
+        position 5
+        required false
+        variadic false
+      end
+      declaration :definition_classification do
+        scope :definition
+        token :classification
+      end
+      argument :definition_classification_positional_name do
+        declaration :definition_classification
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :definition_classification_keyword_catalog do
+        declaration :definition_classification
+        token :catalog
+        placement :keyword
+        format :symbol
+        position 1
+        required false
+        variadic false
+        provider :catalog_definitions
+      end
+      argument :definition_classification_keyword_required do
+        declaration :definition_classification
+        token :required
+        placement :keyword
+        format :boolean
+        position 2
+        required false
+        variadic false
+      end
+      choice_provider :catalog_definitions do
+        sources [:domain_catalog]
+      end
+      choice :catalog do
+        value :catalog
+      end
+      declaration :query_matrix do
+        scope :query
+        token :matrix
+      end
+      argument :query_matrix_positional_rows do
+        declaration :query_matrix
+        token :rows
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+        provider :query_classifications
+      end
+      argument :query_matrix_positional_columns do
+        declaration :query_matrix
+        token :columns
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+        provider :query_classifications
+      end
+      argument :query_matrix_keyword_row_values do
+        declaration :query_matrix
+        token :row_values
+        placement :keyword
+        format :literal
+        position 2
+        required false
+        variadic false
+      end
+      argument :query_matrix_keyword_column_values do
+        declaration :query_matrix
+        token :column_values
+        placement :keyword
+        format :literal
+        position 3
+        required false
+        variadic false
+      end
+      declaration :query_expect_cells do
+        scope :query
+        token :expect_cells
+      end
+      argument :query_expect_cells_positional_row do
+        declaration :query_expect_cells
+        token :row
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :query_expect_cells_positional_columns do
+        declaration :query_expect_cells
+        token :columns
+        placement :positional
+        format :literal
+        position 1
+        required true
+        variadic false
+      end
+      declaration :query_exclude_cells do
+        scope :query
+        token :exclude_cells
+      end
+      argument :query_exclude_cells_positional_row do
+        declaration :query_exclude_cells
+        token :row
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :query_exclude_cells_positional_columns do
+        declaration :query_exclude_cells
+        token :columns
+        placement :positional
+        format :literal
+        position 1
+        required true
+        variadic false
+      end
+      choice :classification_matrix do
+        value :classification_matrix
+      end
+      choice_provider :query_classifications do
+        sources [:definition_classification]
+        binding_scope :view_query
+        source_scope :domain_definition
+        binding_keyword :from
+        follow_keyword :based_on
+        follow_scope :workbench_view
       end
     DSL
 

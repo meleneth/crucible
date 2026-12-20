@@ -162,9 +162,9 @@ RSpec.describe "Persistent project workbench", type: :request do
       JSON.parse(response.body)
     end
     created = submit.call(first, {kind: "create", definition: "item", value: "copper",
-      fields: {display: "Copper bar", category: "bar", tier: "2"}})
+      fields: {display: "Copper bar", category: "bar", tier: "metalworking"}})
     expect(created["charts"]["materials"]["nodes"]).to include(a_hash_including("id" => ["item", "copper"]))
-    edited = submit.call(created, {kind: "property", id: ["item", "copper"], field: "tier", value: "3"})
+    edited = submit.call(created, {kind: "property", id: ["item", "copper"], field: "tier", value: "advanced"})
     added = submit.call(edited, {kind: "members", id: ["action", "smelt"], field: "inputs",
       members: [0, 1, {insert: {target: ["item", "copper"], attributes: {quantity: "4"}}}]})
     expect(added["source"]).to include("consumes :copper, 4")
@@ -222,18 +222,44 @@ RSpec.describe "Persistent project workbench", type: :request do
       expect(response).to have_http_status(status)
       JSON.parse(response.body)
     end
-    expect(first["categories"]).to include(a_hash_including("id" => "bar", "count" => 2, "declared" => false))
-    created = submit.call(first, {kind: "category", action: "define", value: "herbs", display: "Herbs"})
+    expect(first["catalogs"].find { |catalog| catalog["definition"] == "category" }["entries"]).to include(a_hash_including("id" => "bar", "count" => 2))
+    created = submit.call(first, {kind: "catalog", catalog: "category", action: "define", value: "herbs", fields: {display: "Herbs"}})
     expect(created["source"]).to include("category :herbs do")
-    expect(created["categories"]).to include(a_hash_including("id" => "herbs", "count" => 0, "declared" => true))
+    expect(created["catalogs"].find { |catalog| catalog["definition"] == "category" }["entries"]).to include(a_hash_including("id" => "herbs", "count" => 0))
     category = created["definitions"].find { |d| d["name"] == "item" }["properties"].find { |d| d["name"] == "category" }
     expect(category["choices"]).to include({"value" => "herbs", "label" => "Herbs"})
     assigned = submit.call(created, {kind: "property", id: ["item", "tin"], field: "category", value: "herbs"})
-    renamed = submit.call(assigned, {kind: "category", action: "rename", value: "herbs", new_value: "plants"})
+    renamed = submit.call(assigned, {kind: "catalog", catalog: "category", action: "rename", value: "herbs", new_value: "plants"})
     expect(renamed["source"]).to include("category :plants do", "category :plants\n")
-    submit.call(renamed, {kind: "category", action: "delete", value: "plants"}, :unprocessable_entity)
+    submit.call(renamed, {kind: "catalog", catalog: "category", action: "delete", value: "plants"}, :unprocessable_entity)
     expect(project.revisions.count).to eq(4)
-    expect(head(project)["categories"]).to include(a_hash_including("id" => "plants", "count" => 1))
+    expect(head(project)["catalogs"].find { |catalog| catalog["definition"] == "category" }["entries"]).to include(a_hash_including("id" => "plants", "count" => 1))
+  end
+
+  it "persists named ranks, separate habitat references and coverage of material forms" do
+    project = create_project
+    first = head(project)
+    submit = lambda do |data, operation|
+      post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"],
+        revision: data["revision"], operation: operation}, as: :json
+      expect(response).to have_http_status(:ok)
+      JSON.parse(response.body)
+    end
+    expect(first["catalogs"].map { |catalog| catalog["definition"] }).to eq(%w[category tier material habitat])
+    tiers = first["definitions"].find { |entry| entry["name"] == "item" }["properties"].find { |entry| entry["name"] == "tier" }
+    expect(tiers["choices"]).to include({"value" => "metalworking", "label" => "Metalworking"})
+    ranked = submit.call(first, {kind: "catalog", catalog: "tier", action: "define", value: "basic",
+      fields: {display: "Early game", rank: "4"}})
+    expect(ranked["catalogs"].find { |catalog| catalog["definition"] == "tier" }["entries"]).to include(
+      a_hash_including("id" => "basic", "fields" => {"display" => "Early game", "rank" => 4}))
+    renamed = submit.call(ranked, {kind: "catalog", catalog: "habitat", action: "rename", value: "lake", new_value: "freshwater"})
+    expect(renamed["source"]).to include("habitat :freshwater do", "habitat :freshwater\n", "material :iron\n")
+    added = submit.call(renamed, {kind: "create", definition: "item", value: "iron_sword",
+      fields: {display: "Iron sword", tier: "metalworking", category: "weapon", material: "iron"}})
+    matrix = added.dig("snapshot", "views", "materials", "queries", "family_coverage", "matrix")
+    iron = matrix["rows"].index { |row| row["id"] == "iron" }
+    expect(matrix["cells"][iron][2]).to eq({"status" => "present", "count" => 1, "records" => [["item", "iron_sword"]]})
+    expect(head(project)["source"]).to eq(added["source"])
   end
 
   it "edits contract and project source together and restores both historical bytes" do
@@ -453,7 +479,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     result = first.dig("snapshot", "views", "materials", "queries", "material_catalog")
     expect(result.fetch("count")).to be > 0
     meta = first.fetch("meta_source").sub("query :material_catalog, from: :item do",
-      "query :material_catalog, from: :item do\n      where :tier, :gte, 999")
+      "query :material_catalog, from: :item do\n      where :tier_rank, :gte, 999")
     post "/projects/#{project.id}/save_source", params: {source: first.fetch("source"), meta_source: meta,
       seeds: first.fetch("seeds"), expected_revision_id: first.fetch("revision_id")}, as: :json
     expect(response).to have_http_status(:ok)

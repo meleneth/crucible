@@ -128,6 +128,9 @@ module Crucible
             if widget == :query_sweep && query[:sweeps].empty?
               raise Invalid, "Query sweep widget requires compare_sweep"
             end
+            if widget == :classification_matrix && !query[:matrix]
+              raise Invalid, "Classification matrix widget requires matrix"
+            end
             if widget == :query_summary && query[:aggregates].empty?
               raise Invalid, "Query summary widget requires aggregates"
             end

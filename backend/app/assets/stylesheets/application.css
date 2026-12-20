@@ -158,3 +158,8 @@ a.cw-button { text-decoration: none; }
 .cw-surface-body { padding: 12px; min-width: 0; }
 
 .cw-query-count { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Matrix states use the existing theme variables and retain textual labels. */
+[data-coverage="present"] { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+[data-coverage="missing"], [data-coverage="unexpected"] { background: color-mix(in srgb, var(--destructive) 18%, transparent); }
+[data-coverage="not_applicable"], [data-coverage="unspecified"] { color: var(--muted-foreground); }

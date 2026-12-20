@@ -2,6 +2,7 @@
 
 require_relative "query_expression"
 require_relative "sensitivity"
+require_relative "classification_matrix"
 
 module Crucible
   # A bounded relational query over a single immutable workspace revision and
@@ -103,7 +104,7 @@ module Crucible
           aggregate.merge(type: QueryExpression.reducer_type(aggregate[:operator], base), label: label)
         end
         compiled[name] = raw.merge(definition: type, columns: columns, group_type: group_type,
-          calculations: calculations, aggregates: aggregates)
+          calculations: calculations, aggregates: aggregates, matrix: ClassificationMatrix.compile(raw[:matrix], type, domain))
         active.delete(name)
         compiled[name]
       end
@@ -262,6 +263,7 @@ module Crucible
           end
             .sort_by { |group| [-group[:count], group[:value].nil? ? 1 : 0, group[:value].to_s] }
         end
+        result[:matrix] = ClassificationMatrix.project(spec[:matrix], graph.workspace, ids) if spec[:matrix]
         results[name] = result
       end
       names.each { |name| run.call(name) }
@@ -317,6 +319,21 @@ module Crucible
         raise Invalid, "Expected boolean metric flag" unless metric == true || metric == false
         term(:aggregates, name: name, operator: operator, kind: metric ? :metric : :property, field: field, label: label)
       end
+      def matrix(rows, columns, row_values: nil, column_values: nil)
+        raise Invalid, "Duplicate query matrix" if @spec[:matrix]
+        [rows, columns].each { |field| Query.identifier!(field) }
+        [row_values, column_values].compact.each do |values|
+          unless values.is_a?(Array) && values.size.between?(1, ClassificationMatrix::MAX_AXIS) && values.uniq == values
+            raise Invalid, "Expected bounded distinct matrix axis values"
+          end
+          values.each { |value| Query.identifier!(value) }
+        end
+        @spec[:matrix] = {rows: rows, columns: columns, row_values: row_values, column_values: column_values, rules: []}
+      end
+
+      def expect_cells(row, columns) = matrix_rules(:expected, row, columns)
+      def exclude_cells(row, columns) = matrix_rules(:excluded, row, columns)
+
       def compare_sweep(name)
         Query.identifier!(name)
         raise Invalid, "Duplicate query sweep #{name}" if @spec[:sweeps].include?(name)
@@ -335,6 +352,18 @@ module Crucible
       def compile = Crucible.freeze_tree(@spec)
 
       private
+
+      def matrix_rules(kind, row, columns)
+        raise Invalid, "Declare matrix before its expectations" unless @spec[:matrix]
+        Query.identifier!(row)
+        unless columns.is_a?(Array) && columns.size.between?(1, ClassificationMatrix::MAX_AXIS)
+          raise Invalid, "Expected bounded matrix column list"
+        end
+        columns.each { |column| Query.identifier!(column) }
+        rules = @spec[:matrix][:rules]
+        raise Invalid, "Too many matrix cells" if rules.size + columns.size > ClassificationMatrix::MAX_RULES
+        columns.each { |column| rules << {row: row, column: column, kind: kind} }
+      end
 
       def term(list, **fields)
         Query.identifier!(fields.fetch(:field))
