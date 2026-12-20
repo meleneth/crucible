@@ -1,0 +1,44 @@
+// Exercise the actual packaged WASM in Node with the browser WASI shim.
+// Used by the Docker build before publishing generated frontend assets.
+import assert from "node:assert/strict"
+import {readFile} from "node:fs/promises"
+import {resolve} from "node:path"
+import {pathToFileURL} from "node:url"
+
+const directory = resolve(process.argv[2] || "")
+const fileFetch = globalThis.fetch
+globalThis.fetch = async (url, options) => {
+  if (String(url).startsWith("file:")) {
+    try { return new Response(await readFile(url)) } catch { return new Response(null, {status: 404}) }
+  }
+  return fileFetch(url, options)
+}
+const {createSession} = await import(pathToFileURL(resolve(directory, "vm.js")))
+const session = await createSession()
+const source = 'item :ore do\n  display "Ore"\n  category :ore\n  tier 1\nend\n'
+const first = session.preview({source, seeds: []})
+assert.equal(first.ok, true)
+assert.equal(first.projection.source, source)
+assert.deepEqual(first.projection.chart.nodes.map(node => node.id), [["item", "ore"]])
+assert.equal(session.preview({source: "item :", seeds: []}).ok, false)
+const changed = session.preview({source: source.replace('"Ore"', '"Rich ore"'), seeds: []})
+assert.equal(changed.ok, true)
+assert.equal(changed.previous.revision, first.projection.revision)
+assert.equal(changed.projection.chart.nodes[0].label, "Rich ore")
+const trivia = session.preview({source: changed.projection.source + "# comment\n", seeds: []})
+assert.equal(trivia.ok, true)
+assert.deepEqual(trivia.regions, [])
+assert.equal(session.preview({source: 'system("echo never")', seeds: []}).ok, false)
+assert.ok(session.regions.selection.includes("inspector"))
+console.log("WASM semantic smoke passed; Prism " + session.prism)
+
+if (process.argv[3]) {
+  const fixtures = JSON.parse(await readFile(process.argv[3], "utf8"))
+  for (const {name, payload, expected} of fixtures) {
+    const actual = session.preview(payload)
+    assert.equal(actual.ok, expected.ok, name)
+    if (expected.ok) assert.deepEqual(actual.projection, expected.projection, name)
+    else assert.equal(actual.error, expected.error, name)
+  }
+  console.log("Native/WASM projection parity passed: " + fixtures.length + " cases")
+}

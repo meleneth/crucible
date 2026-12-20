@@ -4,7 +4,7 @@ Open the backend root (/projects) and create a named project from the
 synthetic Rovlem progression fixture or an empty dataset. /workbench redirects
 to the project list. /up remains the health endpoint. The workbench renders
 a saved project using Rails, Hotwire/Stimulus, and a reusable JavaScript
-graph renderer. The Docker build packages Carbn in a browser Ruby WASM VM for reactive region invalidation. The direct renderer is a fallback when the runtime assets are missing or unavailable.
+graph renderer. A dedicated browser worker runs Carbn and the shared Crucible projection adapter in Ruby WASM. Rails remains the persistence and authoritative validation boundary; the HTTP preview endpoint is a fallback.
 
 ## Durable source authority
 
@@ -81,7 +81,7 @@ its contents. Ambiguous compact layouts are refused. Optional absent fields
 without a compact grammar remain source-only. The projection and audit are
 regenerated after every saved operation, and stale writes are rejected.
 
-The browser keeps the last saved revision and an editable draft. Every input event updates draft status immediately; a 150ms debounce starts a non-persisting preview. Superseded requests are canceled and late responses ignored. Valid drafts update the projection without replacing the textarea; invalid drafts retain the last valid projection. Save source commits a validated draft. Reload saved explicitly discards draft text and
+The browser keeps the last saved revision and an editable draft. Every input event updates draft status immediately and schedules browser-local validation without an HTTP round trip. The worker queue has one running and at most one latest pending preview; superseded responses are ignored. If the worker is unavailable, a 150ms debounce starts a non-persisting server preview. Valid drafts update the projection without replacing the textarea; invalid drafts retain the last valid projection. Save source commits a validated draft. Reload saved explicitly discards draft text and
 loads the latest durable revision. Browser/Turbo navigation warns about
 unsaved drafts. A conflict leaves the draft intact for copying or merging.
 Selections are ephemeral; valid source and seeds survive reload/restart.
@@ -109,7 +109,7 @@ revisions.
 
 Multiple lab contracts and grammar version migration, mixed-field atomic
 structural transactions, projects with multiple source files, Git-backed import/export,
-authorization, and larger catalog scaling remain future work. The renderer uses local SVG layout rather than D3. The first Carbn frontend slice owns selection/projection invalidations; real RetroUI ViewComponents still originate in Rails, and the JS adapter handles DOM and HTTP. Moving semantic validation into the browser is a future step; Rails remains authoritative.
+authorization, and larger catalog scaling remain future work. The renderer uses local SVG layout rather than D3. Carbn owns the presentation region dependency graph and browser draft projection. Real RetroUI ViewComponents still originate in Rails; the JavaScript adapter handles DOM and HTTP. The same WorkbenchPreview source is used on both sides. The browser parses the entire bounded source with Prism, while Carbn invalidates only changed presentation regions. Rails independently validates all writes.
 
 ## Workspace tabs and categories
 
@@ -126,8 +126,28 @@ category editor renames the identity and all matching item fields in a single
 saved revision; deletion requires reassignment first. Raw DSL may still author
 implicit category symbols for compatibility. Structured edits use catalog choices.
 
-For manual frontend asset builds, after bundling in backend run
-`bash frontend/build`. Docker builds do this automatically. The browser runtime
-is versioned under public/carbn, generated and not committed. Check the workbench
-root's data-reactivity attribute for carbn, loading, or fallback. No authored DSL
-is evaluated by the browser Ruby VM.
+### Exact runtime compatibility
+
+The Rails and browser interpreters must use the same stable Ruby and Prism
+versions. The current pins are Ruby 4.0.10 and Prism 2.3.0. The stable
+ruby.wasm JS bridge and cross-compiler are 2.10.1. The upstream prebuilt
+Ruby 4.0 package is not used: its interpreter is Ruby 4.0.0 and its Prism
+version is 1.7.0. The Docker build has a separate cached cross-compilation
+stage using the official Ruby source archive with a verified SHA-256,
+and packages the same locked Prism gem. The actual VM version is verified
+both at asset build time and at worker startup; a mismatch is a hard build
+failure, not a permitted compatibility mode.
+
+For manual builds, use the same native Ruby specified by backend/.ruby-version,
+run `bash frontend/build-runtime /absolute/path/to/ruby.wasm` from backend,
+then `CRUCIBLE_WASM_RUNTIME=/absolute/path/to/ruby.wasm bash frontend/build`.
+Docker does this automatically; ordinary application edits do not invalidate
+the separate runtime build stage. The build installs npm dependencies using
+the committed lockfile and runs the actual packaged VM against native Ruby
+reference projections before activating generated assets. Assets are
+content-addressed under public/carbn and are not committed.
+
+Check the workbench root's data-reactivity attribute for carbn, loading, or
+fallback. The browser projection never evaluates authored Ruby. Structured
+AST operations still save through the Rails endpoint; explicit source saves
+continue to use expected revision IDs and server validation.

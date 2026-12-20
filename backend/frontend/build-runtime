@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Cross-compile a browser Ruby with the exact native Rails versions.
+set -euo pipefail
+backend="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+output="$(realpath -m "${1:?Output .wasm path required}")"
+ruby_version="$(sed -E 's/^ruby-//' "$backend/.ruby-version")"
+prism_version="$(ruby -rbundler -e 'puts Bundler::LockfileParser.new(File.read(ARGV.fetch(0))).specs.find { |s| s.name == "prism" && s.platform == "ruby" }.version' "$backend/Gemfile.lock")"
+bridge_version="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV.fetch(0))).fetch("dependencies").fetch("@ruby/wasm-wasi")' "$backend/frontend/package.json")"
+test "$(ruby -e 'print RUBY_VERSION')" = "$ruby_version"
+# Explicit release checksum, updated alongside the Ruby pin.
+test "$ruby_version" = 4.0.10
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+curl -fsSLo ruby.tar.gz "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-$ruby_version.tar.gz"
+echo "b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1  ruby.tar.gz" | sha256sum -c -
+mkdir ruby-source
+tar xzf ruby.tar.gz --strip-components=1 -C ruby-source
+cat > Gemfile <<GEMS
+source "https://rubygems.org"
+gem "ruby_wasm", "= $bridge_version"
+gem "js", "= $bridge_version"
+gem "prism", "= $prism_version", force_ruby_platform: true
+GEMS
+bundle install
+bundle exec rbwasm build --ruby-version "$work/ruby-source" --target wasm32-unknown-wasip1 --build-profile full -o "$output"

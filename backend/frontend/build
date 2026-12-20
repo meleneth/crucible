@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-npm install --prefix frontend --ignore-scripts --no-audit --no-fund --package-lock=false
-version="$(cat frontend/package.json frontend/reactivity.rb frontend/runtime.js Gemfile.lock | sha256sum | cut -c1-24)"
-out="public/carbn/$version"
-mkdir -p "$out/vendor/ruby-wasm-wasi" "$out/vendor/wasi"
-cp -R frontend/node_modules/@ruby/wasm-wasi/dist/esm/. "$out/vendor/ruby-wasm-wasi/"
-cp -R frontend/node_modules/@bjorn3/browser_wasi_shim/dist/. "$out/vendor/wasi/"
-cp frontend/node_modules/@ruby/4.0-wasm-wasi/dist/ruby+stdlib.wasm "$out/ruby.wasm"
-cp frontend/runtime.js "$out/runtime.js"
-bundle exec ruby -rjson -e '
-  root = Gem.loaded_specs.fetch("carbn").full_gem_path
-  files = Dir.glob("#{root}/lib/**/*.rb").sort.to_h { |path| [path.delete_prefix("#{root}/"), File.read(path)] }
-  files["reactivity.rb"] = File.read("frontend/reactivity.rb")
-  File.write(ARGV.fetch(0), JSON.generate(files))
-' "$out/files.json"
-printf '%s\n' "$version" > public/carbn/version
+wasm="${CRUCIBLE_WASM_RUNTIME:-/opt/crucible/ruby.wasm}"
+test -s "$wasm" || { echo "Build the exact Ruby WASM runtime using frontend/build-runtime first" >&2; exit 1; }
+npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+version="$(node frontend/package.mjs "$(bundle show carbn)" "$wasm")"
+# Never publish an unverified runtime version or an unusable frontend.
+reference="$(mktemp)"
+trap 'rm -f "$reference"' EXIT
+bundle exec ruby frontend/parity.rb > "$reference"
+node frontend/smoke.mjs "public/carbn/$version" "$reference"
+printf '%s\n' "$version" > public/carbn/version.tmp
+mv public/carbn/version.tmp public/carbn/version

@@ -2,7 +2,7 @@
 require "carbn"
 require "json"
 
-# Browser-only presentation state. Rails owns semantic parsing and persistence.
+# Shared presentation-region contract. Local draft projection uses Projection; Rails owns persistence.
 module CrucibleFrontend
   class Reactivity
     GRAPH = Carbn::Graph.define do

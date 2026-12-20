@@ -1,0 +1,66 @@
+# frozen_string_literal: true
+require "carbn"
+require "json"
+require "workbench_preview"
+
+module CrucibleFrontend
+  # A transactional browser-local session using the identical Rails projection
+  # adapter. Invalid source rolls back the Carbn store and its derived signals.
+  class Projection
+    def initialize(engine: WorkbenchPreview.new)
+      @engine = engine
+      engine = @engine
+      graph = Carbn::Graph.define do
+        state :source, initial: ""
+        state :seeds, initial: [].freeze
+        derive(:candidate, from: %i[source seeds]) { |source, seeds| engine.preview(source: source, seeds: seeds) }
+        derive(:content, from: [:candidate]) { |candidate| Projection.content(candidate) }
+        derive(:categories, from: [:candidate]) { |candidate| candidate[:categories] }
+        derive(:create, from: [:candidate]) { |candidate| candidate[:definitions] }
+        derive(:graph, from: [:candidate]) { |candidate| [candidate[:chart], Projection.panel(candidate, :audit_panel)[:reachable], Projection.panel(candidate, :audit_panel)[:unconnected]] }
+        derive(:inspector, from: [:candidate]) { |candidate| [Projection.inspectors(candidate), candidate[:chart], candidate[:definitions], candidate[:seeds]] }
+        derive(:coverage, from: [:candidate]) { |candidate| [Projection.panel(candidate, :coverage_matrix), Projection.content(candidate)] }
+        derive(:audit, from: [:candidate]) { |candidate| [Projection.panel(candidate, :audit_panel), Projection.content(candidate)] }
+        derive(:seed_rows, from: [:candidate]) { |candidate| [candidate[:seeds], Projection.content(candidate)] }
+        region :content, depends_on: [:content]
+        region :categories, depends_on: [:categories]
+        region :create, depends_on: [:create]
+        region :graph, depends_on: [:graph]
+        region :inspector, depends_on: [:inspector]
+        region :coverage, depends_on: [:coverage]
+        region :audit, depends_on: [:audit]
+        region :seeds, depends_on: [:seed_rows]
+      end
+      @store = Carbn::Store.new(graph)
+      @store.subscribe { |regions, _revision| @regions = regions }
+    end
+
+    def self.view(candidate) = candidate.fetch(:snapshot).fetch(:views).fetch(:materials)
+    def self.inspectors(candidate) = view(candidate).fetch(:inspectors)
+    def self.panel(candidate, kind) = view(candidate).fetch(:panels).values.find { |panel| panel[:kind] == kind }.fetch(:data)
+    def self.content(candidate)
+      inspectors(candidate).map do |entry|
+        [entry[:id], entry[:data][:record][:fields][:display], entry[:data][:in_projection]]
+      end
+    end
+
+    def preview(source:, seeds:)
+      prior = @store.get(:candidate)
+      @regions = []
+      @store.transaction do |store|
+        store.set(:source, source)
+        store.set(:seeds, seeds)
+      end
+      {ok: true, projection: @store.get(:candidate), regions: @regions,
+       previous: {revision: prior[:revision], seeds: prior[:seeds]}}
+    rescue Crucible::Invalid => error
+      {ok: false, error: error.message}
+    end
+
+    # Wire format is data only, never interpreted as Ruby.
+    def preview_json(input)
+      payload = JSON.parse(input)
+      JSON.generate(preview(source: payload.fetch("source"), seeds: payload.fetch("seeds")))
+    end
+  end
+end

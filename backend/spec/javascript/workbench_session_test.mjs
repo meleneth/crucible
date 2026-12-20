@@ -158,3 +158,50 @@ test("Carbn region invalidation routes only affected renderers", () => {
   view.render("selection")
   assert.deepEqual(called, ["graph", "inspector"])
 })
+
+test("local preview never uses an HTTP round trip and preserves saved source", async () => {
+  const {view, source, calls, status} = setup()
+  await view.reset()
+  view.reactivity = {preview: async ({source, seeds}) => ({
+    ok: true, projection: {...fixture(source), seeds}, regions: [],
+    previous: {revision: view.data.revision, seeds: view.data.seeds}
+  })}
+  source.value = "locally edited"
+  view.draftChanged()
+  clearTimeout(view.draftTimer)
+  await view.previewDraft()
+  assert.equal(calls.length, 1)
+  assert.equal(view.data.source, "old source")
+  assert.equal(view.projection.source, source.value)
+  assert.match(status.textContent, /Local preview/)
+})
+
+test("local invalid DSL is not sent to Rails", async () => {
+  const {view, source, calls, status} = setup()
+  await view.reset()
+  view.urls.draft = "/draft"
+  view.reactivity = {preview: async () => ({ok: false, error: "Invalid DSL"})}
+  source.value = "invalid!"
+  view.draftChanged()
+  clearTimeout(view.draftTimer)
+  await view.previewDraft()
+  assert.equal(calls.length, 1)
+  assert.equal(view.projection.source, "old source")
+  assert.match(status.textContent, /Invalid DSL/)
+})
+
+test("region deltas are only applied against the projection that actually preceded them", async () => {
+  const {view, source} = setup()
+  await view.reset()
+  view.reactivity = {preview: async () => ({
+    ok: true, projection: fixture(source.value), regions: ["graph"],
+    previous: {revision: "a skipped worker candidate", seeds: view.data.seeds}
+  })}
+  const renders = []
+  view.render = (...args) => renders.push(args)
+  source.value = "third draft"
+  view.draftChanged()
+  clearTimeout(view.draftTimer)
+  await view.previewDraft()
+  assert.deepEqual(renders[0], ["projection", undefined])
+})

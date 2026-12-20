@@ -104,7 +104,7 @@ export class WorkbenchView {
     return node
   }
 
-  dispose() { this.disposed = true; this.abort?.abort(); this.cancelDraft() }
+  dispose() { this.disposed = true; this.abort?.abort(); this.cancelDraft(); this.reactivity?.close?.() }
   status(message, error = false) {
     this.targets.status.textContent = message
     this.targets.status.classList.toggle("cw-error", error)
@@ -183,9 +183,9 @@ export class WorkbenchView {
       return
     }
     this.status("Unapplied draft · validating…")
-    if (this.urls.draft) {
+    if (this.urls.draft || this.reactivity?.preview) {
       const epoch = this.draftEpoch
-      this.draftTimer = setTimeout(() => this.previewDraft(epoch), 150)
+      this.draftTimer = setTimeout(() => this.previewDraft(epoch), this.reactivity?.preview ? 0 : 150)
     }
   }
   async previewDraft(epoch = this.draftEpoch) {
@@ -193,27 +193,56 @@ export class WorkbenchView {
     const abort = new AbortController()
     this.draftAbort = abort
     const source = this.targets.source.value
+    const seeds = this.pendingSeeds ?? this.data.seeds
+    const base = this.data.revision_id
+    const stale = () => this.disposed || epoch !== this.draftEpoch || source !== this.targets.source.value || base !== this.data.revision_id
+    // The worker is a pure projection engine. It cannot write to the API.
+    if (this.reactivity?.preview) {
+      try {
+        const result = await this.reactivity.preview({source, seeds}, abort.signal)
+        if (stale()) return
+        if (!result.ok) {
+          this.status("Unsaved draft: " + result.error + " · Showing last valid projection", true)
+          return
+        }
+        const previous = this.projection
+        const deltaMatches = result.previous?.revision === previous.revision &&
+          same(result.previous?.seeds, previous.seeds)
+        this.draftProjection = result.projection
+        this.render("projection", deltaMatches ? result.regions : undefined)
+        this.status("Valid unsaved draft · Local preview; save to create a revision")
+        return
+      } catch (error) {
+        if (stale() || error.name === "AbortError") return
+        this.reactivity?.close?.()
+        this.reactivity = null
+        if (this.root.dataset) this.root.dataset.reactivity = "fallback"
+        console.warn("Local projection failed; using Rails preview", error)
+      }
+    }
+    if (!this.urls.draft || stale()) return
     const headers = { Accept: "application/json", "Content-Type": "application/json" }
     const token = document.querySelector('meta[name="csrf-token"]')?.content
     if (token) headers["X-CSRF-Token"] = token
     try {
       const response = await this.fetcher(this.urls.draft, {
         method: "POST", headers, credentials: "same-origin", signal: abort.signal,
-        body: JSON.stringify({source, seeds: this.pendingSeeds ?? this.data.seeds, expected_revision_id: this.data.revision_id})
+        body: JSON.stringify({source, seeds, expected_revision_id: base})
       })
       const result = await response.json()
-      if (this.disposed || epoch !== this.draftEpoch || source !== this.targets.source.value) return
+      if (stale()) return
       if (!response.ok) throw new Error(result.error || "Draft validation failed")
-      if (result.base_revision_id !== this.data.revision_id) return
+      if (result.base_revision_id !== base) return
       this.draftProjection = result
       this.render()
-      this.status("Valid unsaved draft · Preview only; save to create a revision")
+      this.status("Valid unsaved draft · Server preview; save to create a revision")
     } catch (error) {
-      if (!this.disposed && epoch === this.draftEpoch && error.name !== "AbortError") {
+      if (!stale() && error.name !== "AbortError") {
         this.status("Unsaved draft: " + error.message + " · Showing last valid projection", true)
       }
     }
   }
+
   changeSeeds(seeds) {
     if (!this.data || this.busy) return
     if (this.dirty) {
@@ -244,10 +273,10 @@ export class WorkbenchView {
     return this.node(id)?.label || entry?.data?.record?.fields?.display || id?.join(" / ") || "Unknown"
   }
   selectButton(id) { return this.button(this.label(id), () => this.select(id)) }
-  render(signal = "projection") {
-    let regions
+  render(signal = "projection", changedRegions) {
+    let regions = changedRegions
     try {
-      regions = this.reactivity?.invalidate(signal)
+      regions ??= this.reactivity?.invalidate(signal)
     } catch (error) {
       this.reactivity = null
       if (this.root.dataset) this.root.dataset.reactivity = "fallback"

@@ -23,10 +23,10 @@ export default class extends Controller {
     this.element.dataset.reactivity = "loading"
     if (!this.hasCarbnUrlValue) { this.element.dataset.reactivity = "fallback"; return }
     import(this.carbnUrlValue).then(runtime => runtime.boot()).then(reactivity => {
-      if (view.disposed) return
+      if (view.disposed) { reactivity.close(); return }
       view.reactivity = reactivity
       this.element.dataset.reactivity = "carbn"
-      if (view.data && !view.busy) view.render()
+      if (view.data && !view.busy && view.dirty) view.draftChanged()
     }).catch(error => {
       if (view.disposed) return
       this.element.dataset.reactivity = "fallback"
