@@ -27,7 +27,7 @@ RSpec.describe Crucible::MetaDocument do
     grammar = snapshot[:tree].find { |node| node[:token] == :grammar }
     item, action = grammar[:children]
     scoped = snapshot[:choices][:scoped]
-    expect(scoped[item[:path].join(".")][:fields]).to contain_exactly(":category", ":display", ":tier", ":unit_value")
+    expect(scoped[item[:path].join(".")][:fields]).to contain_exactly(":category", ":display", ":tier", ":unit_value", ":acquisition_seconds")
     expect(scoped[action[:path].join(".")][:relationships]).to include(":inputs", ":outputs", ":requirements")
     expect(scoped[action[:path].join(".")][:relationships]).not_to include(":display", ":tier")
     incomplete = described_class.new("domain :draft do\n  definition :uncompiled do\n  end\nend\n")

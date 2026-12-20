@@ -54,6 +54,7 @@ const economicsSource = `item :ore do
   category :ore
   tier 1
   unit_value 2.0
+  acquisition_seconds 3.0
 end
 item :iron do
   display "Iron"
@@ -64,6 +65,7 @@ end
 action :smelt do
   label "Smelt"
   duration_seconds 6.0
+  parallel_batches 2
   consumes :ore, 2
   produces :iron, 1
 end
@@ -78,10 +80,14 @@ assert.equal(plan.status, "expanded")
 assert.equal(plan.production_seconds, 600)
 assert.deepEqual(plan.external, [{id: ["item", "ore"], quantity: 200, unit_value: 2, value: 400}])
 assert.equal(plan.external_value, 400)
+assert.equal(plan.pacing.modeled_elapsed_seconds, 900)
+assert.deepEqual(plan.pacing.stages.map(stage => [stage.batches, stage.capacity, stage.waves, stage.seconds]), [[100, 2, 50, 300]])
+assert.equal(plan.pacing.bottlenecks[0].seconds, 600)
 const largerPlanMeta = first.projection.meta_source.replace("quantity: 100 do", "quantity: 250 do")
 const largerPlan = session.preview({source: economicsSource, meta_source: largerPlanMeta, seeds: []})
 assert.equal(largerPlan.ok, true, largerPlan.error)
 assert.equal(largerPlan.projection.snapshot.views.materials.plans.iron_batch.production_seconds, 1500)
+assert.equal(largerPlan.projection.snapshot.views.materials.plans.iron_batch.pacing.modeled_elapsed_seconds, 2250)
 assert.deepEqual(largerPlan.regions, ["project_surface"])
 const balance = economics.projection.snapshot.views.materials.queries.production_balance
 assert.deepEqual(balance.scenarios.map(row => row.totals), [[5, 10, 50], [5, 15, 75], [3, 10, 30], [3, 15, 45]])

@@ -726,6 +726,7 @@ export class WorkbenchView {
         query_summary: (container, component, result) => card(container, component, el => this.renderQuerySummary(el, result)),
         query_compare: (container, component, result) => card(container, component, el => this.renderQueryCompare(el, result)),
         production_plan: (container, component, result) => card(container, component, el => this.renderProductionPlan(el, result)),
+        production_pacing: (container, component, result) => card(container, component, el => this.renderProductionPacing(el, result?.pacing)),
         record_create: (container, component, definitions) => card(container, component, el =>
           this.renderCreate(el, definitions.filter(def => !component.definition || def.name === component.definition), this.surfaceState(component))),
         record_inspector: (container, component, data) => recordCard(container, component, data, (el, record) => this.renderInspector(el, record)),
@@ -814,22 +815,23 @@ export class WorkbenchView {
     }
     table.append(body); el.append(table)
   }
+  renderPlanTable(el, headers, rows) {
+    const widget = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
+    for (const label of headers) tr.append(this.tablePart("th", label))
+    head.append(tr); widget.append(head)
+    const body = this.tablePart("tbody")
+    for (const values of rows) {
+      const row = this.tablePart("tr")
+      for (const value of values) row.append(this.tablePart("td", this.queryValue(value)))
+      body.append(row)
+    }
+    widget.append(body); el.append(widget)
+  }
   renderProductionPlan(el, result) {
     if (!result) { el.append(html("p", "Production plan unavailable.", "cw-muted")); return }
     const fmt = id => this.label(id)
     const quantities = rows => rows.map(row => fmt(row.id) + " × " + row.quantity).join(", ") || "None"
-    const table = (headers, rows) => {
-      const widget = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
-      for (const label of headers) tr.append(this.tablePart("th", label))
-      head.append(tr); widget.append(head)
-      const body = this.tablePart("tbody")
-      for (const values of rows) {
-        const row = this.tablePart("tr")
-        for (const value of values) row.append(this.tablePart("td", this.queryValue(value)))
-        body.append(row)
-      }
-      widget.append(body); el.append(widget)
-    }
+    const table = (headers, rows) => this.renderPlanTable(el, headers, rows)
     el.append(html("p", fmt(result.target) + " × " + result.quantity + " — " + title(result.status)))
     if (result.status !== "expanded") el.append(html("p", "Incomplete expansion; any listed requirements are partial.", "cw-muted"))
     table(["External supply", "Quantity", "Unit value", "Extended value"], result.external.map(row => [fmt(row.id), row.quantity, row.unit_value, row.value]))
@@ -845,6 +847,23 @@ export class WorkbenchView {
       const path = diagnostic.path?.map(fmt).join(" → ")
       el.append(html("p", [title(diagnostic.kind), context, candidates, path].filter(Boolean).join(" — "), "cw-muted"))
     }
+  }
+  renderProductionPacing(el, pacing) {
+    if (!pacing) { el.append(html("p", "Production pacing unavailable.", "cw-muted")); return }
+    const fmt = id => this.label(id)
+    const seconds = value => value == null ? null : Number(value.toFixed(3))
+    const table = (headers, rows) => this.renderPlanTable(el, headers, rows)
+    el.append(html("p", "Timing: " + title(pacing.status) + " · Gates: " + title(pacing.gate_status), "cw-muted"))
+    el.append(html("p", "Sequential procurement and production stages; parallel batches within each stage. Gate unlocking time excluded.", "cw-muted"))
+    table(["Procurement seconds", "Production elapsed seconds", "Modeled total seconds", "Units/hour"], [
+      [seconds(pacing.acquisition_seconds), seconds(pacing.production_elapsed_seconds), seconds(pacing.modeled_elapsed_seconds), seconds(pacing.units_per_hour)]
+    ])
+    table(["External resource", "Quantity", "Seconds/unit", "Seconds"], pacing.acquisitions.map(row =>
+      [fmt(row.id), row.quantity, seconds(row.seconds_per_unit), seconds(row.seconds)]))
+    table(["Production stage", "Batches", "Parallel lanes", "Waves", "Seconds/batch", "Elapsed seconds"], pacing.stages.map(row =>
+      [fmt(row.process), row.batches, row.capacity, row.waves, seconds(row.seconds_per_batch), seconds(row.seconds)]))
+    table(["Bottleneck", "Kind", "Modeled seconds", "Share of total"], pacing.bottlenecks.map(row =>
+      [fmt(row.id), title(row.kind), seconds(row.seconds), row.share == null ? null : (row.share * 100).toFixed(1) + "%"]))
   }
   renderProjectSurface() {
     const el = this.targets.projectSurface

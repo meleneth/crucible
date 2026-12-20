@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+require_relative "production_pacing"
 
 module Crucible
   # Deterministic, discrete batch expansion over the same typed dependency
@@ -28,7 +29,7 @@ module Crucible
     end
 
     class Builder
-      def initialize(domain, projection, target:, quantity:, quantity_attribute: :quantity, duration_field: :duration_seconds, value_field: :unit_value)
+      def initialize(domain, projection, target:, quantity:, quantity_attribute: :quantity, duration_field: :duration_seconds, value_field: :unit_value, acquisition_field: :acquisition_seconds, capacity_field: :parallel_batches)
         @domain = domain
         @view = domain.dependency_view(projection)
         @target = ProductionPlan.identity!(target)
@@ -39,6 +40,8 @@ module Crucible
         @quantity_attribute = Query.identifier!(quantity_attribute)
         @duration_field = Query.identifier!(duration_field)
         @value_field = Query.identifier!(value_field)
+        @acquisition_field = Query.identifier!(acquisition_field)
+        @capacity_field = Query.identifier!(capacity_field)
         @recipes = {}
         @external = []
       end
@@ -63,7 +66,7 @@ module Crucible
 
       def compile
         Crucible.freeze_tree({target: @target, quantity: @quantity, quantity_attribute: @quantity_attribute,
-          duration_field: @duration_field, value_field: @value_field, recipes: @recipes.map { |target, process| {target: target, process: process} }, external: @external})
+          duration_field: @duration_field, value_field: @value_field, acquisition_field: @acquisition_field, capacity_field: @capacity_field, recipes: @recipes.map { |target, process| {target: target, process: process} }, external: @external})
       end
 
       private
@@ -111,9 +114,11 @@ module Crucible
           row.merge(unit_value: unit, value: unit.nil? ? nil : QueryExpression.bounded(unit * row[:quantity]))
         end
         external_value = QueryExpression.reduce(:sum, external.map { |row| row[:value] }) if complete
-        # External inputs deliberately have no implied acquisition time.
+        pacing = ProductionPacing.project(@spec, @graph.workspace, external: external, steps: @steps,
+          gates: @gate_groups.values, complete: complete)
+        # Acquisition timing is separate from batch work and external value.
         Crucible.freeze_tree({target: @spec[:target], quantity: @spec[:quantity],
-          status: complete ? :expanded : :unresolved,
+          status: complete ? :expanded : :unresolved, pacing: pacing,
           steps: @steps, external: external, external_value: external_value, surplus: quantities(@stock),
           gates: @gate_groups.values, diagnostics: @diagnostics,
           production_seconds: seconds, total_batches: complete ? @steps.sum { |step| step[:batches] } : nil})

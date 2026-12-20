@@ -369,6 +369,22 @@ RSpec.describe "Persistent project workbench", type: :request do
     submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
   end
 
+  it "recomputes pacing when authored acquisition rates and capacity change" do
+    project = create_project
+    first = head(project)
+    pacing = first.dig("snapshot", "views", "materials", "plans", "iron_batch", "pacing")
+    expect(pacing.fetch("modeled_elapsed_seconds")).to eq(1100.0)
+    source = first.fetch("source").sub("acquisition_seconds 3.0", "acquisition_seconds 1.0").sub("parallel_batches 2", "parallel_batches 4")
+    post "/projects/#{project.id}/save_source", params: {source: source, meta_source: first.fetch("meta_source"),
+      seeds: first.fetch("seeds"), expected_revision_id: first.fetch("revision_id")}, as: :json
+    expect(response).to have_http_status(:ok)
+    updated = head(project)
+    pacing = updated.dig("snapshot", "views", "materials", "plans", "iron_batch", "pacing")
+    expect(pacing.fetch("modeled_elapsed_seconds")).to eq(550.0)
+    expect(updated.fetch("meta_source")).to eq(first.fetch("meta_source"))
+    expect(project.revisions.count).to eq(2)
+  end
+
   it "persists a production plan quantity without rewriting project records" do
     project = create_project
     first = head(project)

@@ -586,3 +586,26 @@ test("production plan renders authoritative quantities, gate state and unresolve
     assert.match(parent.children[6].textContent, /ambiguous recipe.*action\/mine, action\/buy/)
   } finally {globalThis.document = previousDocument}
 })
+
+test("pacing widget reports model totals, gate status and backend-ranked bottlenecks", () => {
+  const {view} = setup()
+  const element = (tag, text) => ({tag, text, children: [], append(...children) {this.children.push(...children)}})
+  const previousDocument = globalThis.document
+  globalThis.document = {createElement: element}
+  view.widget = kind => element(kind)
+  view.tablePart = (tag, text) => element(tag, text)
+  view.label = id => id.join("/")
+  try {
+    const pacing = {status: "estimated", gate_status: "blocked", acquisition_seconds: 600, production_elapsed_seconds: 300,
+      modeled_elapsed_seconds: 900, units_per_hour: 400,
+      acquisitions: [{id: ["item", "ore"], quantity: 200, seconds_per_unit: 3, seconds: 600}],
+      stages: [{process: ["action", "smelt"], batches: 100, capacity: 2, waves: 50, seconds_per_batch: 6, seconds: 300}],
+      bottlenecks: [{id: ["item", "ore"], kind: "acquisition", seconds: 600, share: 2/3}]}
+    const parent = element("div")
+    view.renderProductionPacing(parent, pacing)
+    assert.match(parent.children[0].textContent, /estimated.*blocked/)
+    assert.deepEqual(parent.children[2].children[1].children[0].children.map(cell => cell.text), ["600", "300", "900", "400"])
+    assert.deepEqual(parent.children[4].children[1].children[0].children.map(cell => cell.text), ["action/smelt", "100", "2", "50", "6", "300"])
+    assert.deepEqual(parent.children[5].children[1].children[0].children.map(cell => cell.text), ["item/ore", "acquisition", "600", "66.7%"])
+  } finally {globalThis.document = previousDocument}
+})

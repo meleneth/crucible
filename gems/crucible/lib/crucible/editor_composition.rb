@@ -27,6 +27,7 @@ module Crucible
       query_summary: [[:query, nil]],
       query_compare: [[:query, nil]],
       production_plan: [[:plan, nil]],
+      production_pacing: [[:plan, nil]],
       record_create: [[:definitions, :create]],
       record_inspector: [[:record, :edit_record]],
       record_properties: [[:record, :edit_properties]],

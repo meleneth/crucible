@@ -244,6 +244,7 @@ module Crucible
             property :category, :symbol, catalog: :category
             property :tier, :positive_count
             property :unit_value, :decimal, minimum: 0, required: false
+            property :acquisition_seconds, :decimal, minimum: 0, required: false
           end
           definition :milestone do
             property :display, :string
@@ -251,6 +252,7 @@ module Crucible
           definition :action do
             property :display, :string
             property :duration_seconds, :decimal, minimum: 0.001, required: false
+            property :parallel_batches, :integer, minimum: 1, maximum: 10000, required: false
             consumes :inputs, :ingredient
             requires :requirements, :prerequisite
             capability :alternatives, :facility
@@ -382,6 +384,7 @@ module Crucible
                 component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
                 component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
                 component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
+                component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
                 component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
                 component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
                 layout :checks, binding: :columns do
@@ -444,6 +447,7 @@ module Crucible
           property :category, :symbol, catalog: :category
           property :tier, :positive_count
           property :unit_value, :decimal, minimum: 0, required: false
+          property :acquisition_seconds, :decimal, minimum: 0, required: false
         end
         definition :milestone do
           property :display, :string
@@ -451,6 +455,7 @@ module Crucible
         definition :action do
           property :display, :string
           property :duration_seconds, :decimal, minimum: 0.001, required: false
+          property :parallel_batches, :integer, minimum: 1, maximum: 10000, required: false
           consumes :inputs, :ingredient
           requires :requirements, :prerequisite
           capability :alternatives, :facility
@@ -585,6 +590,7 @@ module Crucible
               component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
               component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
               component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
+              component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
               component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
               component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
               layout :checks, binding: :columns do
@@ -604,24 +610,28 @@ module Crucible
           category :ore
           tier 2
           unit_value 2.0
+          acquisition_seconds 3.0
         end
         item :coal do
           label "Coal"
           category :fuel
           tier 1
           unit_value 3.0
+          acquisition_seconds 2.0
         end
         item :iron do
           label "Iron bars"
           category :bar
           tier 2
           unit_value 9.0
+          acquisition_seconds 8.0
         end
         item :tin do
           label "Tin bars"
           category :bar
           tier 2
           unit_value 7.0
+          acquisition_seconds 4.0
         end
         milestone :smithing_20 do
           display "Smithing 20"
@@ -635,6 +645,7 @@ module Crucible
         action :smelt do
           label "Smelt iron"
           duration_seconds 6.0
+          parallel_batches 2
           consumes :ore, 2 # ore required per smelt
           consumes :coal, 1
           requires :smithing_20

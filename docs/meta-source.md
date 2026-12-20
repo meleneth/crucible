@@ -309,7 +309,7 @@ layout change; an unchanged source-only comment does not refresh it.
 Queries are bounded to 32 per view and 16 predicates, audit terms, columns and
 sort keys per query. The general source and record limits still apply; the
 self-describing language-design lab has a separate 512-record bound because
-its expanded bootstrap dataset contains 357 records.
+its expanded bootstrap dataset contains 360 records.
 
 ## Typed calculations and aggregates
 
@@ -476,3 +476,60 @@ and may result in non-optimal surplus or external procurement.
 The Meta-DSL describes the plan declarations, scoped plan choices and
 production plan widget. Plan definitions persist through the ordinary
 revision path; the derived results are recomputed in Rails and WASM.
+
+## Production pacing and bottleneck audit
+
+Production planning additionally projects a separate, conservative timing
+model. Timing is derived from the expanded plan; it does not change material
+requirements, recipe choices, or sequential batch work.
+
+    definition :item do
+      property :acquisition_seconds, :decimal, minimum: 0, required: false
+      # Other item properties and relationships omitted.
+    end
+
+    definition :action do
+      property :duration_seconds, :decimal, minimum: 0.001, required: false
+      property :parallel_batches, :integer, minimum: 1, maximum: 10000, required: false
+      # Other action properties and relationships omitted.
+    end
+
+    plan :iron_batch, target: [:item, :iron], quantity: 100,
+      acquisition_field: :acquisition_seconds, capacity_field: :parallel_batches do
+    end
+
+    surface do
+      layout :production do
+        component :pacing, widget: :production_pacing, binding: :plan,
+          plan: :iron_batch
+      end
+    end
+
+- Procurement time is quantity × authored seconds per externally acquired
+  unit. Zero is a valid explicit instantaneous procurement assumption.
+  Missing/invalid acquisition times remain unknown.
+- Each production step follows the expansion order. Its batches run in waves
+  of the authored parallel capacity; waves = ceil(batches / capacity).
+  Capacity defaults to one when omitted. Invalid explicit capacities are
+  unknown. Duration per wave is the existing authored batch duration.
+- Production elapsed time is the sum of wave durations. It is distinct from
+  the original plan's full sequential batch work. The modeled total adds
+  serial procurement and production elapsed time. A missing component leaves
+  the total unknown rather than contributing zero. Unresolved expansions
+  suppress their totals. Target units per hour is computed only for known,
+  positive modeled time.
+- Bottlenecks are ranked by duration contribution under this model. Multiple
+  stages of one process are grouped; external resources remain distinct.
+  Unknown durations sort last and prevent shares from being calculated.
+- Gate state is the existing seed-sensitive structural audit, separate from
+  the time estimate. Even a known duration is conditional when gates are
+  blocked. Unlocking, queue contention, transport, and concurrent execution
+  of different stages are not modeled. The result is an estimate under these
+  explicit assumptions, not an optimal schedule or sustainable throughput.
+
+Rovlem includes illustrative resource acquisition rates and two parallel
+smelting lanes. For 100 bars the fixture has 800 procurement seconds, 600
+sequential batch-work seconds, 300 production elapsed seconds, and 1100
+modeled seconds before gate unlocking. Its top timing contribution is ore
+acquisition. Both field bindings and the new widget are described by the
+bootstrapped Meta-DSL.

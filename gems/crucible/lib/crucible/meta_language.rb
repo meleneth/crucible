@@ -1451,7 +1451,7 @@ module Crucible
         value :starting_resources
       end
       choice_provider :project_widgets do
-        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups, :query_summary, :query_compare, :production_plan]
+        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups, :query_summary, :query_compare, :production_plan, :production_pacing]
       end
       choice :none do
         value :none
@@ -2141,6 +2141,27 @@ module Crucible
         position 5
         required false
         variadic false
+      end
+      argument :view_plan_keyword_acquisition_field do
+        declaration :view_plan
+        token :acquisition_field
+        placement :keyword
+        format :symbol
+        position 6
+        required false
+        variadic false
+      end
+      argument :view_plan_keyword_capacity_field do
+        declaration :view_plan
+        token :capacity_field
+        placement :keyword
+        format :symbol
+        position 7
+        required false
+        variadic false
+      end
+      choice :production_pacing do
+        value :production_pacing
       end
       declaration :plan_recipe do
         scope :plan
