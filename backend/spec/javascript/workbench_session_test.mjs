@@ -329,3 +329,39 @@ test("structured meta edits update only the draft and use the local worker", asy
   assert.equal(calls.length, 1)
   view.dispose()
 })
+
+test("meta choices are revision-local, scoped, and preserve unsupported draft literals", () => {
+  const {view} = setup()
+  view.metaEditor = {choices: {global: {types: [":string", ":integer"]}, scoped: {"2.1": {fields: [":display"]}}}}
+  assert.deepEqual(view.metaChoices({provider: "fields"}, [2,1]), [":display"])
+  assert.deepEqual(view.metaChoices({provider: "fields"}, [2,0]), [])
+  assert.deepEqual(view.metaChoices({provider: "types"}, [2,0]), [":string", ":integer"])
+  assert.equal(view.metaChoices({}, []), undefined)
+  const previousDocument = globalThis.document, previousOption = globalThis.Option
+  const element = tag => ({tag, children: [], value: "", listeners: {},
+    append(...children) {this.children.push(...children)},
+    replaceChildren(...children) {this.children = children},
+    setAttribute() {}, addEventListener(name, callback) {this.listeners[name] = callback}})
+  globalThis.document = {createElement: element}
+  globalThis.Option = class {constructor(label, value) {this.label = label; this.value = value}}
+  view.widget = kind => element(kind)
+  view.button = (label, click) => ({label, click})
+  try {
+    const control = view.metaLiteralInput({token: "type", format: "symbol", provider: "types", required: true}, ":unfinished", [])
+    assert.equal(control.value, ":unfinished")
+    const [select, custom] = control.children
+    assert.equal(custom.hidden, false)
+    select.value = ":string"; select.listeners.change()
+    assert.equal(control.value, ":string")
+    assert.equal(custom.disabled, true)
+    const shape = {kind: "map", entries: [{key: ":amount", value: {kind: "list", items: [{kind: "literal", value: "1"}, {kind: "literal", value: "2"}]}}]}
+    const structured = view.metaLiteralInput({token: "attributes", format: "hash"}, "{amount: [1, 2]}", [], shape)
+    assert.equal(structured.value, "{:amount => [1, 2]}")
+    const list = view.metaLiteralInput({token: "target", format: "literal", provider: "types"}, "[:integer]", [],
+      {kind: "list", items: [{kind: "literal", value: ":integer"}]})
+    assert.equal(list.value, "[:integer]")
+  } finally {
+    globalThis.document = previousDocument
+    globalThis.Option = previousOption
+  }
+})

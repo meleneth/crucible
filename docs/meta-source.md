@@ -121,3 +121,20 @@ literals, general Ruby literals, maps, variadic arguments and optional
 keywords. Cross-reference-aware choice providers and nested map/list
 editors remain future affordances. The structured tree is limited to
 1024 declarations within the existing meta-source byte limit.
+
+### Editor choice providers and literal shapes
+
+The meta-language dataset also defines `choice` and `choice_provider`
+records. Argument records reference these providers; the client does not
+switch on knowledge of particular game concepts or declaration names.
+Providers combine literal choices with the identities of selected
+declarations in the current draft. A paired `binding_scope` and
+`source_scope` restrict choices by the identity of an enclosing
+declaration (for example, a grammar declaration and its record definition).
+
+Choices are advisory: a custom literal remains available while designing
+an incomplete contract. The compiler still owns semantic validation.
+The same revision-local AST projection includes recursive list/map/literal
+shapes for structural editing, and the browser submits literal source
+through the existing Prism validation path. No Ruby expressions are evaluated
+in the browser or during structured edits.

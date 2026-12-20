@@ -422,60 +422,131 @@ export class WorkbenchView {
     }
     return node
   }
-  metaLiteralInput(descriptor, value = "") {
-    let input
-    if (descriptor.format === "boolean") {
-      input = this.widget("select")
-      input.append(new Option("Not supplied", ""), new Option("True", "true"), new Option("False", "false"))
-    } else {
-      input = this.widget("input")
-      input.placeholder = {symbol: ":name", hash: "{field: :type}", number: "1", literal: "Ruby literal"}[descriptor.format] || "Ruby literal"
+  metaChoices(descriptor, path) {
+    const choices = this.metaEditor?.choices
+    if (!descriptor.provider || !choices) return undefined
+    return choices.scoped?.[path.join(".")]?.[descriptor.provider] ??
+      choices.global?.[descriptor.provider] ?? []
+  }
+  metaLeafInput(descriptor, value, path) {
+    const label = title(descriptor.token)
+    const choices = this.metaChoices(descriptor, path)
+    if (choices !== undefined) {
+      const custom = "__custom_literal__"
+      const options = choices.map(value => ({value, label: value}))
+      options.push({value: custom, label: "Custom literal…"})
+      const select = this.valueInput({choices: options, required: descriptor.required}, "", label)
+      const input = this.valueInput({base: "string"}, "", label + " custom literal")
+      const group = html("div", undefined, "cw-inline-form")
+      select.value = value && !choices.includes(value) ? custom : value
+      input.value = select.value === custom ? value : ""
+      const sync = () => {
+        input.hidden = select.value !== custom
+        input.disabled = input.hidden
+        input.required = !input.hidden
+      }
+      select.addEventListener("change", sync); sync()
+      group.append(select, input)
+      Object.defineProperty(group, "value", {get: () => select.value === custom ? input.value : select.value})
+      return group
     }
-    input.required = descriptor.required === true
-    input.value = value
-    input.setAttribute("aria-label", title(descriptor.token))
+    const input = this.valueInput({base: descriptor.format === "boolean" ? "boolean" : "string",
+      required: descriptor.required}, value, label)
+    if (descriptor.format !== "boolean") input.placeholder = {symbol: ":name", number: "1", literal: "Ruby literal"}[descriptor.format] || "Ruby literal"
+    if (descriptor.format === "boolean" && value && !["true", "false"].includes(value)) {
+      input.append(new Option(value + " (draft)", value)); input.value = value
+    }
     return input
   }
-  metaForm(container, spec, node, onSubmit, label) {
+  // The Ruby AST supplies every existing shape. No Ruby parser or evaluator
+  // lives in this view; the edit command still goes through Prism.
+  metaLiteralInput(descriptor, value = "", path = [], shape = undefined) {
+    if (!["hash", "literal"].includes(descriptor.format) && !["list", "map"].includes(shape?.kind)) {
+      return this.metaLeafInput(descriptor, value, path)
+    }
+    const group = html("div", undefined, "cw-create-form")
+    const mode = this.valueInput({choices: [
+      {value: "literal", label: "Literal"}, {value: "list", label: "List"}, {value: "map", label: "Map"}
+    ], required: descriptor.required, placeholder: "Not supplied"}, shape?.kind || (value ? "literal" : descriptor.required ? (descriptor.format === "hash" ? "map" : "literal") : ""), title(descriptor.token) + " shape")
+    const content = html("div", undefined, "cw-create-form")
+    group.append(mode, content)
+    let read = () => ""
+    const render = (initial) => {
+      content.replaceChildren()
+      if (!mode.value) { read = () => ""; return }
+      if (mode.value === "literal") {
+        const input = this.metaLeafInput({...descriptor, format: "literal", required: true}, initial?.value || "", path)
+        content.append(input); read = () => input.value
+        return
+      }
+      const isMap = mode.value === "map", rows = []
+      const list = html("div", undefined, "cw-create-form")
+      const add = entry => {
+        const row = html("div", undefined, "cw-member-editor")
+        const keyInput = isMap ? this.valueInput({base: "string", required: true}, entry?.key || "", "Map key (symbol)") : null
+        if (keyInput) {keyInput.placeholder = ":key"; row.append(keyInput)}
+        const item = isMap ? entry?.value : entry
+        const input = this.metaLiteralInput({token: isMap ? "value" : "member", format: "literal", required: true,
+          provider: isMap ? undefined : descriptor.provider}, item?.value || "", path, item)
+        row.append(input)
+        const readRow = () => isMap ? keyInput.value + " => " + input.value : input.value
+        rows.push(readRow)
+        const remove = this.button("Remove " + (isMap ? "entry" : "member"), () => {
+          rows.splice(rows.indexOf(readRow), 1); row.remove()
+        }, "cw-button"); remove.type = "button"
+        row.append(remove); list.append(row)
+      }
+      const more = this.button(isMap ? "Add entry" : "Add member", () => add(), "cw-button"); more.type = "button"
+      content.append(list, more)
+      if (initial?.kind === mode.value) (isMap ? initial.entries : initial.items).forEach(add)
+      read = () => (isMap ? "{" : "[") + rows.map(row => row()).join(", ") + (isMap ? "}" : "]")
+    }
+    mode.addEventListener("change", () => render())
+    render(shape || (value ? {kind: "literal", value} : undefined))
+    Object.defineProperty(group, "value", {get: () => read()})
+    return group
+  }
+  metaForm(container, spec, node, onSubmit, label, path = node?.path || []) {
     const form = html("form", undefined, "cw-create-form")
     const positionals = [], existing = node?.arguments || []
     let offset = 0
-    const addInput = (descriptor, value, parent = form) => {
-      const input = this.metaLiteralInput(descriptor, value)
+    const addInput = (descriptor, value, parent = form, shape) => {
+      const input = this.metaLiteralInput(descriptor, value, path, shape)
       parent.append(this.widget("label", title(descriptor.token)), input)
       positionals.push(input)
       return input
     }
     for (const descriptor of spec.positional) {
       if (!descriptor.variadic) {
-        addInput(descriptor, existing[offset++] || "")
+        addInput(descriptor, existing[offset] || "", form, node?.argument_shapes?.[offset])
+        offset++
         continue
       }
       const group = html("div", undefined, "cw-create-form")
       form.append(group)
-      const add = value => {
+      const add = (value, shape) => {
         const row = html("div", undefined, "cw-inline-form")
-        const input = addInput({...descriptor, required: true}, value, row)
+        const input = addInput({...descriptor, required: true}, value, row, shape)
         const remove = this.button("Remove", () => {
           positionals.splice(positionals.indexOf(input), 1); row.remove()
         }, "cw-button")
         remove.type = "button"; row.append(remove); group.append(row)
       }
       const rest = existing.slice(offset)
-      if (rest.length) rest.forEach(add)
+      if (rest.length) rest.forEach((value, i) => add(value, node?.argument_shapes?.[offset + i]))
       else if (descriptor.required) add("")
       offset = existing.length
       const more = this.button("Add " + title(descriptor.token), () => add(""), "cw-button")
       more.type = "button"; form.append(more)
     }
-    existing.slice(offset).forEach((value, i) => addInput({token: "argument_" + (offset + i + 1), format: "literal"}, value))
+    existing.slice(offset).forEach((value, i) => addInput({token: "argument_" + (offset + i + 1), format: "literal"}, value, form, node?.argument_shapes?.[offset + i]))
     const keywords = new Map()
     const descriptors = [...spec.keywords]
     for (const name of Object.keys(node?.keywords || {})) {
       if (!descriptors.some(item => item.token === name)) descriptors.push({token: name, format: "literal"})
     }
     for (const descriptor of descriptors) {
-      const input = this.metaLiteralInput(descriptor, node?.keywords?.[descriptor.token] || "")
+      const input = this.metaLiteralInput(descriptor, node?.keywords?.[descriptor.token] || "", path, node?.keyword_shapes?.[descriptor.token])
       keywords.set(descriptor.token, input)
       form.append(this.widget("label", title(descriptor.token) + ":"), input)
     }
@@ -537,7 +608,7 @@ export class WorkbenchView {
       const render = () => {
         fields.replaceChildren()
         const kind = choices.find(spec => spec.token === select.value)
-        if (kind) this.metaForm(fields, kind, null, values => this.metaAction({kind: "insert", path: this.metaPath, token: kind.token, ...values}), "Insert declaration")
+        if (kind) this.metaForm(fields, kind, null, values => this.metaAction({kind: "insert", path: this.metaPath, token: kind.token, ...values}), "Insert declaration", this.metaPath)
       }
       detail.append(html("h3", "Add declaration"), select, fields)
       select.addEventListener("change", render); render()
@@ -593,7 +664,7 @@ export class WorkbenchView {
     const input = this.widget(descriptor.choices || descriptor.base === "boolean" ? "select" : "input")
     input.setAttribute("aria-label", label)
     if (descriptor.choices) {
-      input.append(new Option("Choose category…", ""))
+      input.append(new Option(descriptor.placeholder || "Choose…", ""))
       descriptor.choices.forEach(choice => input.append(new Option(choice.label, choice.value)))
     } else if (descriptor.base === "boolean") {
       input.append(new Option("Choose…", ""), new Option("True", "true"), new Option("False", "false"))

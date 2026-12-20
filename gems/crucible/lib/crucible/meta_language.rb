@@ -18,8 +18,18 @@ module Crucible
           relationship :scope, target: :context, semantic: :requires
           relationship :child_scope, target: :context, required: false, semantic: :unlocks
         end
+        definition :choice do
+          property :value, :symbol
+        end
+        definition :choice_provider do
+          relationship :sources, target: :declaration, many: true, required: false, semantic: :requires
+          relationship :literals, target: :choice, many: true, required: false, semantic: :requires
+          relationship :binding_scope, target: :declaration, required: false
+          relationship :source_scope, target: :declaration, required: false
+        end
         definition :argument do
-          relationship :declaration, target: :declaration
+          relationship :provider, target: :choice_provider, required: false, semantic: :requires
+          relationship :declaration, target: :declaration, semantic: :requires
           property :token, :symbol
           property :placement, :symbol
           property :format, :symbol
@@ -28,8 +38,8 @@ module Crucible
           property :variadic, :boolean
         end
         projection :language do
-          processes :declaration
-          focus :context
+          processes :declaration, :argument, :choice_provider
+          focus :context, :choice
         end
       end
       
@@ -145,6 +155,7 @@ module Crucible
         token :references
       end
       argument :concept_references_positional_target do
+        provider :definitions
         declaration :concept_references
         token :target
         placement :positional
@@ -158,6 +169,7 @@ module Crucible
         token :role
       end
       argument :concept_role_positional_role do
+        provider :roles
         declaration :concept_role
         token :role
         placement :positional
@@ -183,6 +195,7 @@ module Crucible
         token :kind
       end
       argument :concept_kind_positional_kind do
+        provider :kinds
         declaration :concept_kind
         token :kind
         placement :positional
@@ -205,6 +218,7 @@ module Crucible
         variadic false
       end
       argument :concept_attribute_positional_type do
+        provider :types
         declaration :concept_attribute
         token :type
         placement :positional
@@ -263,6 +277,7 @@ module Crucible
         variadic false
       end
       argument :domain_semantic_type_keyword_base do
+        provider :types
         declaration :domain_semantic_type
         token :base
         placement :keyword
@@ -335,6 +350,7 @@ module Crucible
         variadic false
       end
       argument :domain_dependency_view_keyword_processes do
+        provider :definitions
         declaration :domain_dependency_view
         token :processes
         placement :keyword
@@ -344,6 +360,7 @@ module Crucible
         variadic false
       end
       argument :domain_dependency_view_keyword_focus do
+        provider :definitions
         declaration :domain_dependency_view
         token :focus
         placement :keyword
@@ -353,6 +370,7 @@ module Crucible
         variadic false
       end
       argument :domain_dependency_view_keyword_roles do
+        provider :roles
         declaration :domain_dependency_view
         token :roles
         placement :keyword
@@ -398,6 +416,7 @@ module Crucible
         variadic false
       end
       argument :definition_property_positional_type do
+        provider :types
         declaration :definition_property
         token :type
         placement :positional
@@ -443,6 +462,7 @@ module Crucible
         variadic false
       end
       argument :definition_property_keyword_catalog do
+        provider :definitions
         declaration :definition_property
         token :catalog
         placement :keyword
@@ -465,6 +485,7 @@ module Crucible
         variadic false
       end
       argument :definition_relationship_keyword_target do
+        provider :definitions
         declaration :definition_relationship
         token :target
         placement :keyword
@@ -492,6 +513,7 @@ module Crucible
         variadic false
       end
       argument :definition_relationship_keyword_kind do
+        provider :kinds
         declaration :definition_relationship
         token :kind
         placement :keyword
@@ -510,6 +532,7 @@ module Crucible
         variadic false
       end
       argument :definition_relationship_keyword_semantic do
+        provider :roles
         declaration :definition_relationship
         token :semantic
         placement :keyword
@@ -519,6 +542,7 @@ module Crucible
         variadic false
       end
       argument :definition_relationship_keyword_match do
+        provider :match_modes
         declaration :definition_relationship
         token :match
         placement :keyword
@@ -528,6 +552,7 @@ module Crucible
         variadic false
       end
       argument :definition_relationship_keyword_concept do
+        provider :concepts
         declaration :definition_relationship
         token :concept
         placement :keyword
@@ -550,6 +575,7 @@ module Crucible
         variadic false
       end
       argument :definition_uses_positional_concept do
+        provider :concepts
         declaration :definition_uses
         token :concept
         placement :positional
@@ -572,6 +598,7 @@ module Crucible
         variadic false
       end
       argument :definition_consumes_positional_concept do
+        provider :concepts
         declaration :definition_consumes
         token :concept
         placement :positional
@@ -594,6 +621,7 @@ module Crucible
         variadic false
       end
       argument :definition_produces_positional_concept do
+        provider :concepts
         declaration :definition_produces
         token :concept
         placement :positional
@@ -616,6 +644,7 @@ module Crucible
         variadic false
       end
       argument :definition_requires_positional_concept do
+        provider :concepts
         declaration :definition_requires
         token :concept
         placement :positional
@@ -638,6 +667,7 @@ module Crucible
         variadic false
       end
       argument :definition_capability_positional_concept do
+        provider :concepts
         declaration :definition_capability
         token :concept
         placement :positional
@@ -660,6 +690,7 @@ module Crucible
         variadic false
       end
       argument :definition_cost_positional_concept do
+        provider :concepts
         declaration :definition_cost
         token :concept
         placement :positional
@@ -682,6 +713,7 @@ module Crucible
         variadic false
       end
       argument :definition_unlocks_positional_concept do
+        provider :concepts
         declaration :definition_unlocks
         token :concept
         placement :positional
@@ -726,6 +758,7 @@ module Crucible
         token :processes
       end
       argument :projection_processes_positional_value do
+        provider :definitions
         declaration :projection_processes
         token :value
         placement :positional
@@ -739,6 +772,7 @@ module Crucible
         token :focus
       end
       argument :projection_focus_positional_value do
+        provider :definitions
         declaration :projection_focus
         token :value
         placement :positional
@@ -752,6 +786,7 @@ module Crucible
         token :roles
       end
       argument :projection_roles_positional_value do
+        provider :roles
         declaration :projection_roles
         token :value
         placement :positional
@@ -784,6 +819,7 @@ module Crucible
         child_scope :declaration
       end
       argument :grammar_declaration_positional_type do
+        provider :definitions
         declaration :grammar_declaration
         token :type
         placement :positional
@@ -806,6 +842,7 @@ module Crucible
         variadic false
       end
       argument :declaration_field_keyword_into do
+        provider :fields
         declaration :declaration_field
         token :into
         placement :keyword
@@ -829,6 +866,7 @@ module Crucible
         variadic false
       end
       argument :declaration_entry_keyword_into do
+        provider :relationships
         declaration :declaration_entry
         token :into
         placement :keyword
@@ -868,6 +906,7 @@ module Crucible
         variadic false
       end
       argument :affordances_register_keyword_semantic do
+        provider :semantics
         declaration :affordances_register
         token :semantic
         placement :keyword
@@ -900,6 +939,7 @@ module Crucible
         variadic false
       end
       argument :workbench_view_keyword_projection do
+        provider :projections
         declaration :workbench_view
         token :projection
         placement :keyword
@@ -964,6 +1004,93 @@ module Crucible
         scope :view
         token :synchronize_selection
       end
+      choice :integer do
+        value :integer
+      end
+      choice :decimal do
+        value :decimal
+      end
+      choice :string do
+        value :string
+      end
+      choice :boolean do
+        value :boolean
+      end
+      choice :symbol do
+        value :symbol
+      end
+      choice :consumes do
+        value :consumes
+      end
+      choice :requires do
+        value :requires
+      end
+      choice :cost do
+        value :cost
+      end
+      choice :capability do
+        value :capability
+      end
+      choice :produces do
+        value :produces
+      end
+      choice :unlocks do
+        value :unlocks
+      end
+      choice :reference do
+        value :reference
+      end
+      choice :membership do
+        value :membership
+      end
+      choice :containment do
+        value :containment
+      end
+      choice :connection do
+        value :connection
+      end
+      choice :all do
+        value :all
+      end
+      choice :any do
+        value :any
+      end
+      choice_provider :types do
+        literals [:integer, :decimal, :string, :boolean, :symbol]
+        sources [:domain_semantic_type]
+      end
+      choice_provider :definitions do
+        sources [:domain_definition]
+      end
+      choice_provider :concepts do
+        sources [:vocabulary_semantic]
+      end
+      choice_provider :projections do
+        sources [:domain_projection, :domain_dependency_view]
+      end
+      choice_provider :roles do
+        literals [:consumes, :requires, :cost, :capability, :produces, :unlocks]
+      end
+      choice_provider :kinds do
+        literals [:reference, :membership, :containment, :connection]
+      end
+      choice_provider :match_modes do
+        literals [:all, :any]
+      end
+      choice_provider :semantics do
+        literals [:consumes, :requires, :cost, :capability, :produces, :unlocks, :reference, :membership, :containment, :connection, :integer, :decimal, :string, :boolean, :symbol]
+        sources [:vocabulary_semantic, :domain_semantic_type]
+      end
+      choice_provider :fields do
+        sources [:definition_property, :definition_relationship, :definition_uses, :definition_consumes, :definition_produces, :definition_requires, :definition_capability, :definition_cost, :definition_unlocks]
+        binding_scope :grammar_declaration
+        source_scope :domain_definition
+      end
+      choice_provider :relationships do
+        sources [:definition_relationship, :definition_uses, :definition_consumes, :definition_produces, :definition_requires, :definition_capability, :definition_cost, :definition_unlocks]
+        binding_scope :grammar_declaration
+        source_scope :domain_definition
+      end
     DSL
 
     FORMATS = %i[symbol boolean number literal hash].freeze
@@ -983,6 +1110,19 @@ module Crucible
       records = document.workspace.records
       contexts = records.filter_map do |(type, id), fields|
         [id, {display: fields[:display], declarations: {}}] if type == :context
+      end.to_h
+      declarations = records.filter_map do |(type, id), fields|
+        [id, {context: fields.fetch(:scope), token: fields.fetch(:token)}] if type == :declaration
+      end.to_h
+      providers = records.filter_map do |(type, id), fields|
+        next unless type == :choice_provider
+        binding = fields[:binding_scope]
+        source = fields[:source_scope]
+        raise Invalid, "Choice provider scopes must be paired" unless binding.nil? == source.nil?
+        selectors = fields.fetch(:sources, []).map { |ref| declarations.fetch(ref) }
+        literals = fields.fetch(:literals, []).map { |ref| records.fetch([:choice, ref]).fetch(:value) }
+        [id, {sources: selectors, literals: literals, binding_scope: binding && declarations.fetch(binding),
+              source_scope: source && declarations.fetch(source)}]
       end.to_h
       arguments = records.filter_map do |(type, _), fields|
         fields if type == :argument
@@ -1006,15 +1146,15 @@ module Crucible
           raise Invalid, "Invalid language argument cardinality"
         end
         scope[token] = {token: token, child: fields[:child_scope],
-          positional: positional.map { |arg| arg.slice(:token, :format, :required, :variadic) },
-          keywords: keywords.map { |arg| arg.slice(:token, :format, :required) }}
+          positional: positional.map { |arg| arg.slice(:token, :format, :required, :variadic, :provider) },
+          keywords: keywords.map { |arg| arg.slice(:token, :format, :required, :provider) }}
       end
       expected = MetaSource::RULES.merge(root: MetaSource::ROOT.to_h { |name| [name, name] })
       actual = contexts.transform_values do |context|
         context[:declarations].transform_values { |declaration| declaration[:child] }
       end
       raise Invalid, "Meta-language description differs from compiler kernel" unless actual == expected
-      Crucible.freeze_tree({version: 1, contexts: contexts})
+      Crucible.freeze_tree({version: 1, contexts: contexts, choice_providers: providers})
     end
   end
 end

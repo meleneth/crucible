@@ -28,7 +28,8 @@ module Crucible
     end
 
     def snapshot
-      Crucible.freeze_tree({source: source, revision: revision, tree: @tree, language: MetaLanguage.catalog})
+      Crucible.freeze_tree({source: source, revision: revision, tree: @tree, language: MetaLanguage.catalog,
+                            choices: choice_projection})
     end
 
     # Input values are individual literal source strings, never interpolated
@@ -91,7 +92,7 @@ module Crucible
         spec = declarations.fetch(node.name)
         arguments(node) # the same literal restrictions as the compiler
         path = parent + [index]
-        @index[path] = {node: node, spec: spec}
+        @index[path] = {node: node, spec: spec, context: context}
         raise Invalid, "Too many meta-DSL declarations" if @index.size > MAX_NODES
         args = node.arguments&.arguments || []
         keyword_node = args.last.is_a?(Prism::KeywordHashNode) ? args.last : nil
@@ -100,7 +101,57 @@ module Crucible
         {path: path, token: node.name, context: context, line: node.location.start_line,
          arguments: args.map { |arg| source_slice(arg) },
          keywords: keyword_node ? keyword_node.elements.to_h { |entry| [literal(entry.key), source_slice(entry.value)] } : {},
+         argument_shapes: args.map { |arg| literal_shape(arg) },
+         keyword_shapes: keyword_node ? keyword_node.elements.to_h { |entry| [literal(entry.key), literal_shape(entry.value)] } : {},
          children: spec[:child] ? project(children, spec[:child], path, depth + 1) : []}
+      end
+    end
+
+    # Providers run over syntax rather than a compiled domain so the editor
+    # remains useful while a user is in the middle of changing the contract.
+    def choice_projection
+      providers = MetaLanguage.catalog.fetch(:choice_providers)
+      identities = @index.keys.to_h do |path|
+        node = @index.fetch(path).fetch(:node)
+        first = node.arguments&.arguments&.first
+        [path, first.is_a?(Prism::SymbolNode) ? literal(first) : nil]
+      end
+      matches = lambda do |path, selector|
+        entry = @index.fetch(path)
+        selector && entry[:context] == selector[:context] && entry[:node].name == selector[:token]
+      end
+      ancestor = lambda do |path, selector|
+        path.length.downto(1).map { |length| path.first(length) }.find { |prefix| matches.call(prefix, selector) }
+      end
+      global = {}
+      scoped = {}
+      providers.each do |id, provider|
+        candidates = @index.keys.select { |path| provider[:sources].any? { |selector| matches.call(path, selector) } }
+        if provider[:binding_scope]
+          by_owner = candidates.group_by do |path|
+            identities[ancestor.call(path, provider[:source_scope])]
+          end
+          @index.keys.each do |path|
+            binding = ancestor.call(path, provider[:binding_scope])
+            next unless binding && identities[binding]
+            values = by_owner.fetch(identities[binding], []).filter_map { |candidate| identities[candidate] }
+            (scoped[path.join(".")] ||= {})[id] = (provider[:literals] + values).uniq.sort.map(&:inspect)
+          end
+        else
+          global[id] = (provider[:literals] + candidates.filter_map { |path| identities[path] }).uniq.sort.map(&:inspect)
+        end
+      end
+      {global: global, scoped: scoped}
+    end
+
+    def literal_shape(node)
+      case node
+      when Prism::ArrayNode
+        {kind: :list, items: node.elements.map { |element| literal_shape(element) }}
+      when Prism::HashNode
+        {kind: :map, entries: node.elements.map { |entry| {key: literal(entry.key).inspect, value: literal_shape(entry.value)} }}
+      else
+        {kind: :literal, value: source_slice(node)}
       end
     end
 

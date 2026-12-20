@@ -17,6 +17,37 @@ RSpec.describe Crucible::MetaDocument do
     expect(document.snapshot[:language]).to eq(catalog)
   end
 
+  it "projects authored provider records and scope-sensitive choices from syntax" do
+    catalog = Crucible::MetaLanguage.catalog
+    expect(catalog[:contexts][:definition][:declarations][:property][:positional].last[:provider]).to eq(:types)
+    expect(catalog[:choice_providers][:fields][:binding_scope]).to eq(context: :grammar, token: :declaration)
+    snapshot = document.snapshot
+    expect(snapshot[:choices][:global][:types]).to include(":string", ":positive_count")
+    expect(snapshot[:choices][:global][:definitions]).to include(":item", ":action")
+    grammar = snapshot[:tree].find { |node| node[:token] == :grammar }
+    item, action = grammar[:children]
+    scoped = snapshot[:choices][:scoped]
+    expect(scoped[item[:path].join(".")][:fields]).to contain_exactly(":category", ":display", ":tier")
+    expect(scoped[action[:path].join(".")][:relationships]).to include(":inputs", ":outputs", ":requirements")
+    expect(scoped[action[:path].join(".")][:relationships]).not_to include(":display", ":tier")
+    incomplete = described_class.new("domain :draft do\n  definition :uncompiled do\n  end\nend\n")
+    expect(incomplete.snapshot[:choices][:global][:definitions]).to eq([":uncompiled"])
+  end
+
+  it "projects nested literal shapes without losing the original source" do
+    source = "domain :draft do\n  definition :x do\n    relationship :members, target: [:x, :y], attributes: {count: {type: :integer, minimum: 1}}\n  end\nend\n"
+    node = described_class.new(source).snapshot[:tree].first[:children].first[:children].first
+    expect(node[:keywords][:target]).to eq("[:x, :y]")
+    expect(node[:keyword_shapes][:target]).to eq(kind: :list, items: [
+      {kind: :literal, value: ":x"}, {kind: :literal, value: ":y"}])
+    expect(node[:keyword_shapes][:attributes]).to eq(kind: :map, entries: [
+      {key: ":count", value: {kind: :map, entries: [
+        {key: ":type", value: {kind: :literal, value: ":integer"}},
+        {key: ":minimum", value: {kind: :literal, value: "1"}}
+      ]}}
+    ])
+  end
+
   it "patches an authored declaration header without touching neighboring bytes" do
     domain = document.snapshot[:tree].find { |node| node[:token] == :domain }
     definition = domain[:children].find { |node| node[:arguments] == [":item"] }
