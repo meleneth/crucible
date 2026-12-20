@@ -98,3 +98,23 @@ The Rovlem companion fixture is synthetic and intentionally exposes dead ends,
 unconnected peers, external requirements and a blocked resource cycle. It
 does not replace the existing Rovlem lab or reproduce a shipped game. The
 new regression suites must be run in the user's Ruby/Docker environment.
+
+## Inspecting why progression is blocked
+
+The audit includes a `progression` row per projected typed identity. Process
+rows contain every input group with its original match policy, full targets,
+available and missing targets, and a satisfaction flag computed from the
+same fixed point as reachability. An available alternative is sufficient for
+an any-of group even if other alternatives are missing; an explicitly empty
+any-of group is blocked. Entity rows distinguish starting resources, reachable
+production, blocked producers, unconnected content, and external gates.
+Each producer is an alternative acquisition route, not a required dependency.
+These explanations do not enumerate minimal seed sets or simulate resource
+quantities.
+
+The inspector exposes acquisition and requirement groups, navigable upstream,
+downstream and peer identities; the audit expands blocked processes and the
+coverage matrix displays transitive counts. All derive from the active
+projection and the current validated draft, including in the WASM worker.
+A shared starting resource that is a process in another named projection is
+ignored in that projection rather than directly enabling a process.

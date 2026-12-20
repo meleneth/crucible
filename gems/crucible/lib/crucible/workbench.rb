@@ -93,7 +93,9 @@ module Crucible
         unless initial.is_a?(Array) && initial.all? { |id| source.workspace.records.key?(id) }
           raise Invalid, "Unknown starting resource"
         end
-        applicable = initial.select { |id| graph.nodes.include?(id) }
+        # A record may be an entity in one projection and a process in
+        # another. Shared seeds enable entities only, never a process.
+        applicable = initial.select { |id| graph.nodes.include?(id) && !graph.processes.include?(id) }
         ignored = initial - applicable
         selected = selections[name]
         if selected && !source.workspace.records.key?(selected)
@@ -147,6 +149,7 @@ module Crucible
        incoming: in_projection ? graph.incoming(key) : [], outgoing: in_projection ? graph.outgoing(key) : [],
        upstream: in_projection ? graph.upstream(key) : [], downstream: in_projection ? graph.downstream(key) : [],
        peers: in_projection ? graph.peers(key) : [], unconnected_peers: in_projection ? graph.unconnected_peers(key) : [],
+       progression: audit[:progression].find { |entry| entry[:id] == key },
        reachable: audit[:reachable].include?(key)}
     end
   end

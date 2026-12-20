@@ -201,6 +201,7 @@ module Crucible
       unreachable = result[:unreachable].to_h { |key| [key, true] }
       components = cycles
       Crucible.freeze_tree(result.merge(
+        progression: progression_explanations(result, seeds),
         unconnected: focus.select { |key| isolated?(key) },
         missing_producers: (nodes - processes).select do |key|
           incoming(key).empty? && !outgoing(key).empty? && !seeds.include?(key)
@@ -240,6 +241,40 @@ module Crucible
     end
 
     private
+
+    # Explain the same fixed point, without introducing a second solver.
+    # Every requirement has an explicit satisfaction flag, including an
+    # empty any-of group (impossible) and a satisfied any-of with missing alternatives.
+    def progression_explanations(result, seeds)
+      available = result[:reachable].to_h { |key| [key, true] }
+      nodes.map do |key|
+        reached = available.key?(key)
+        if processes.include?(key)
+          requirements = groups.fetch(key).map do |group|
+            present, missing = group[:targets].partition { |target| available.key?(target) }
+            group.merge(satisfied: satisfied?(group, available), available: present, missing: missing)
+          end
+          {id: key, kind: :process, state: reached ? :reachable : :blocked, requirements: requirements}
+        else
+          producers = incoming(key).filter_map do |edge|
+            edge[:source] if OUTPUT_ROLES.include?(edge[:role])
+          end.uniq
+          state = if seeds.include?(key)
+            :seeded
+          elsif reached
+            :reachable
+          elsif !producers.empty?
+            :blocked
+          elsif isolated?(key)
+            :unconnected
+          else
+            :external_gate
+          end
+          {id: key, kind: :entity, state: state,
+           producers: producers.map { |producer| {id: producer, reachable: available.key?(producer)} }}
+        end
+      end
+    end
 
     def index_edges(endpoint)
       indexed = nodes.to_h { |key| [key, []] }

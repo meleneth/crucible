@@ -283,6 +283,24 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(response.body).to eq(meta)
   end
 
+  it "returns acquisition explanations and recomputes blockers for disposable seed previews" do
+    project = create_project
+    first = head(project)
+    lookup = ->(data, id) { data["snapshot"]["views"]["materials"]["analysis"]["progression"].find { |row| row["id"] == id } }
+    iron = ["item", "iron"]
+    smelt = ["action", "smelt"]
+    expect(lookup.call(first, iron)).to include("state" => "reachable")
+    post "/projects/#{project.id}/preview_source", params: {source: first["source"], seeds: [],
+      expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    draft = JSON.parse(response.body)
+    expect(lookup.call(draft, iron)).to include("state" => "blocked")
+    expect(lookup.call(draft, smelt)["requirements"]).to include(
+      a_hash_including("field" => "alternatives", "match" => "any", "satisfied" => false))
+    expect(project.revisions.count).to eq(1)
+    expect(lookup.call(head(project), iron)).to include("state" => "reachable")
+  end
+
   it "projects independently named views and scopes edge edits to the named view" do
     project = create_project
     first = head(project)

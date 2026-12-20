@@ -74,6 +74,39 @@ RSpec.describe Crucible::DependencyGraph do
     expect(revised.reachability[:reachable]).to include(iron, [:item, :axe])
   end
 
+  it "explains AND and OR groups from the same reachability fixed point" do
+    rows = graph.audit(seeds: seeds)[:progression]
+    row = rows.find { |entry| entry[:id] == smelt }
+    expect(row[:state]).to eq(:reachable)
+    expect(row[:requirements]).to include(
+      a_hash_including(field: :inputs, match: :all, satisfied: true, missing: []),
+      a_hash_including(field: :alternatives, match: :any, satisfied: true,
+        available: [[:milestone, :forge]], missing: [[:milestone, :furnace]]))
+    blocked = graph.audit(seeds: [seeds.first])[:progression].find { |entry| entry[:id] == smelt }
+    expect(blocked[:state]).to eq(:blocked)
+    expect(blocked[:requirements]).to include(
+      a_hash_including(field: :alternatives, satisfied: false, available: [], missing: [[:milestone, :furnace], [:milestone, :forge]]))
+    empty = document.edit({[smelt, :alternatives] => []}).workspace.dependency_graph(:production)
+    row = empty.audit(seeds: seeds)[:progression].find { |entry| entry[:id] == smelt }
+    expect(row[:requirements]).to include(a_hash_including(field: :alternatives, targets: [], satisfied: false))
+    expect { row[:requirements].clear }.to raise_error(FrozenError)
+  end
+
+  it "distinguishes acquisition alternatives, external gates, isolated peers and seeds" do
+    updated = document.edit(insert: {
+      [:action, :salvage] => {display: "Salvage iron", outputs: [{target: :iron, attributes: {quantity: 1}}]}
+    })
+    rows = updated.workspace.dependency_graph(:production).audit(seeds: [seeds.first])[:progression]
+    lookup = rows.to_h { |row| [row[:id], row] }
+    expect(lookup[iron]).to include(state: :reachable, producers: [
+      {id: [:action, :salvage], reachable: true}, {id: smelt, reachable: false}])
+    expect(lookup[[:item, :oil]][:state]).to eq(:external_gate)
+    expect(lookup[[:item, :tin]][:state]).to eq(:unconnected)
+    expect(lookup[seeds.first][:state]).to eq(:seeded)
+    expect(lookup[[:item, :gear]][:state]).to eq(:blocked)
+    expect(lookup[[:action, :mine]]).to include(state: :reachable, requirements: [])
+  end
+
   it "exports revision-bound reports with JSON-compatible identity rows" do
     report = document.dependency_report(:production, seeds: seeds)
     expect(report[:revision]).to eq(document.revision)

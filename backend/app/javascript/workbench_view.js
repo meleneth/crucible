@@ -741,6 +741,7 @@ export class WorkbenchView {
       }
     }, "cw-button cw-danger"))
     if (!this.panel("content_inspector")) return
+    if (data.progression) this.renderProgression(el, data.progression)
     const links = [...data.incoming.map(edge => ({edge, peer: edge.source})),
       ...data.outgoing.map(edge => ({edge, peer: edge.target}))]
     this.section(el, "Direct relationships", links.length)
@@ -764,8 +765,57 @@ export class WorkbenchView {
       }
       el.append(row)
     }
-    this.section(el, "Unconnected peers", data.unconnected_peers.length)
-    data.unconnected_peers.forEach(id => el.append(this.selectButton(id)))
+    this.renderRecordLinks(el, "Upstream dependencies (structural)", data.upstream)
+    this.renderRecordLinks(el, "Downstream uses (structural)", data.downstream)
+    this.renderRecordLinks(el, "Unconnected peers", data.unconnected_peers)
+    this.renderRecordLinks(el, "Adjacent peers (all)", data.peers)
+  }
+  renderRecordLinks(el, name, ids) {
+    this.section(el, name, ids.length)
+    if (!ids.length) return
+    const list = html("div", undefined, "cw-progression-links")
+    ids.forEach(id => list.append(this.selectButton(id)))
+    el.append(list)
+  }
+  renderRequirement(el, group) {
+    const row = html("div", undefined, "cw-progression-group")
+    const policy = group.match === "any" ? "Any one" : "All"
+    row.append(html("strong", title(group.field) + " · " + policy),
+      this.widget(group.satisfied ? "good" : "warning", group.satisfied ? "Satisfied" : "Blocked"))
+    if (!group.targets.length) {
+      row.append(html("p", group.satisfied ? "Empty group imposes no requirement." : "Empty alternative group cannot be satisfied.", "cw-muted"))
+    } else {
+      for (const [label, targets] of [["Available", group.available], [group.satisfied ? "Other alternatives" : "Not available", group.missing]]) {
+        if (!targets.length) continue
+        const links = html("div", undefined, "cw-progression-links")
+        links.append(html("span", label + ":", "cw-muted"))
+        targets.forEach(id => links.append(this.selectButton(id)))
+        row.append(links)
+      }
+    }
+    el.append(row)
+  }
+  renderProgression(el, progression) {
+    if (progression.kind === "process") {
+      this.section(el, "Requirement groups (all groups must pass)", progression.requirements.length)
+      if (!progression.requirements.length) el.append(html("p", "No structural prerequisites.", "cw-muted"))
+      progression.requirements.forEach(group => this.renderRequirement(el, group))
+      return
+    }
+    const descriptions = {
+      seeded: "Available as a starting resource.",
+      reachable: "Available through at least one producer.",
+      blocked: "No producer is currently reachable.",
+      unconnected: "No dependency edges in this view.",
+      external_gate: "No producer in this view; may be an intended external gate."
+    }
+    this.section(el, "Acquisition", progression.producers.length)
+    el.append(html("p", descriptions[progression.state], "cw-muted"))
+    for (const producer of progression.producers) {
+      const row = html("div", undefined, "cw-progression-links")
+      row.append(this.selectButton(producer.id), this.widget(producer.reachable ? "good" : "warning", producer.reachable ? "Reachable" : "Blocked"))
+      el.append(row)
+    }
   }
   section(el, name, count) {
     const head = html("h4", name)
@@ -776,14 +826,14 @@ export class WorkbenchView {
     if (!this.panel("coverage_matrix")) return
     const el = this.targets.coverage
     const table = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
-    for (const name of ["Record", "Inputs", "Uses", "Unconnected peers"]) tr.append(this.tablePart("th", name))
+    for (const name of ["Record", "Inputs", "Uses", "Upstream", "Downstream", "Unconnected peers"]) tr.append(this.tablePart("th", name))
     head.append(tr); table.append(head)
     const body = this.tablePart("tbody")
     for (const row of this.panel("coverage_matrix").rows) {
       const tr = this.tablePart("tr")
       if (same(row.id, this.panelSelection("coverage_matrix"))) tr.classList.add("cw-selected-row")
       const label = this.tablePart("td"); label.append(this.button(this.label(row.id), () => this.selectPanel(row.id, "coverage_matrix"))); tr.append(label)
-      for (const number of [row.incoming, row.outgoing, row.unconnected_peers.length]) tr.append(this.tablePart("td", String(number)))
+      for (const number of [row.incoming, row.outgoing, row.upstream, row.downstream, row.unconnected_peers.length]) tr.append(this.tablePart("td", String(number)))
       body.append(tr)
     }
     table.append(body); el.replaceChildren(table)
@@ -792,8 +842,18 @@ export class WorkbenchView {
     if (!this.panel("audit_panel")) return
     const el = this.targets.audit, audit = this.panel("audit_panel")
     el.replaceChildren(html("p", audit.reachable.length + " reachable · " + audit.unreachable.length + " not reached", "cw-muted"))
+    const blocked = (audit.progression || []).filter(entry => entry.kind === "process" && entry.state === "blocked")
+    this.section(el, "Blocked processes", blocked.length)
+    for (const process of blocked) {
+      const details = html("details", undefined, "cw-progression-detail")
+      const missing = process.requirements.filter(group => !group.satisfied)
+      details.append(html("summary", this.label(process.id) + " · " + missing.length + " blocked " + (missing.length === 1 ? "group" : "groups")))
+      details.append(this.selectButton(process.id))
+      missing.forEach(group => this.renderRequirement(details, group))
+      el.append(details)
+    }
     for (const [field, label] of [["unconnected", "Unconnected content"], ["missing_producers", "Missing producers / external gates"],
-      ["unused_products", "Unused products"], ["ignored_seeds", "Starting resources outside graph"], ["blocked_cycles", "Blocked cycles"]]) {
+      ["unused_products", "Unused products"], ["ignored_seeds", "Starting resources ignored in this view"], ["blocked_cycles", "Blocked cycles"]]) {
       const items = audit[field] || []
       this.section(el, label, items.length)
       for (const item of items) {

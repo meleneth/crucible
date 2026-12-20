@@ -40,6 +40,53 @@ RSpec.describe Crucible::Workbench do
     expect(workbench.snapshot(source)[:views][:materials]).not_to have_key(:inspectors)
   end
 
+  it "exposes the selected node explanation in both inspector and audit" do
+    result = workbench.snapshot(source, selections: {materials: iron}, catalog: true)
+    view = result[:views][:materials]
+    expected = view[:analysis][:progression].find { |entry| entry[:id] == iron }
+    expect(expected).to include(kind: :entity, state: :blocked)
+    expect(view[:panels][:content_inspector][:data][:progression]).to eq(expected)
+    expect(view[:inspectors].find { |entry| entry[:id] == iron }[:data][:progression]).to eq(expected)
+  end
+
+  it "ignores shared seeds that are processes in another projection" do
+    mixed_domain = Crucible.domain(:mixed) do
+      definition(:resource) { property :display, :string }
+      definition :machine do
+        property :display, :string
+        relationship :fuel, target: :resource, semantic: :consumes
+        relationship :output, target: :resource, semantic: :produces
+      end
+      definition(:assembly) { property :display, :string; relationship :output, target: :machine, semantic: :produces }
+      dependency_view :construction, processes: :assembly, focus: :machine
+      dependency_view :operation, processes: :machine, focus: :resource
+    end
+    doc = Crucible::Source.new(mixed_domain, <<~SOURCE)
+      resource :ore do
+        display "Ore"
+      end
+      resource :fuel do
+        display "Fuel"
+      end
+      machine :drill do
+        display "Drill"
+        fuel :fuel
+        output :ore
+      end
+    SOURCE
+    bench = Crucible.workbench(:mixed, domain: mixed_domain) do
+      view(:build, projection: :construction) { audit_panel }
+      view(:operate, projection: :operation) { audit_panel }
+    end
+    seed = [:machine, :drill]
+    views = bench.snapshot(doc, seeds: {build: [seed], operate: [seed]})[:views]
+    expect(views[:build][:ignored_seeds]).to eq([])
+    expect(views[:build][:panels][:audit_panel][:data][:reachable]).to include(seed)
+    expect(views[:operate][:ignored_seeds]).to eq([seed])
+    expect(views[:operate][:panels][:audit_panel][:data][:progression].find { |row| row[:id] == seed }).to include(kind: :process, state: :blocked)
+    expect(views[:operate][:panels][:audit_panel][:data][:reachable]).not_to include(seed)
+  end
+
   it "includes typed editing contracts in the inspector catalog" do
     result = workbench.snapshot(source, catalog: true)
     inspector = result[:views][:materials][:inspectors].find { |entry| entry[:id] == [:action, :smelt] }[:data]

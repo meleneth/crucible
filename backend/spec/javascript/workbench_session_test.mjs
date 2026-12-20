@@ -286,3 +286,28 @@ test("non-synchronized coverage selections do not change the record inspector", 
   assert.deepEqual(view.panelSelection("coverage_matrix"), iron)
   assert.deepEqual(view.selected, before)
 })
+
+test("requirement explanations honor the compiler's satisfaction flag and alternative policy", () => {
+  const {view} = setup()
+  const previous = globalThis.document
+  const element = tag => ({tag, children: [], append(...children) { this.children.push(...children) }})
+  globalThis.document = {createElement: element}
+  try {
+    view.widget = (variant, textContent) => ({variant, textContent})
+    view.selectButton = id => ({id})
+    const target = element("div")
+    const forge = ["milestone", "forge"], furnace = ["milestone", "furnace"]
+    view.renderRequirement(target, {field: "alternatives", match: "any", satisfied: true,
+      targets: [forge, furnace], available: [forge], missing: [furnace]})
+    const row = target.children[0]
+    assert.equal(row.children[0].textContent, "alternatives · Any one")
+    assert.deepEqual(row.children[1], {variant: "good", textContent: "Satisfied"})
+    assert.equal(row.children[3].children[0].textContent, "Other alternatives:")
+    assert.deepEqual(row.children[3].children[1].id, furnace)
+    view.renderRequirement(target, {field: "alternatives", match: "any", satisfied: false,
+      targets: [], available: [], missing: []})
+    assert.equal(target.children[1].children[2].textContent, "Empty alternative group cannot be satisfied.")
+  } finally {
+    globalThis.document = previous
+  }
+})

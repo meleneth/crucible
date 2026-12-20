@@ -134,3 +134,12 @@ a.cw-button { text-decoration: none; }
 
 /* Contract panels are mounted only for the selected workbench view. */
 .crucible-workbench [data-workbench-panel][hidden], .crucible-workbench [data-workbench-target="analysisEmpty"][hidden] { display: none !important; }
+
+/* Progression explanation layout; widgets still come from RetroUI. */
+.cw-progression-group, .cw-progression-detail { border-top: 1px solid var(--cw-border); padding: 8px 0; }
+.cw-progression-group > strong { margin-right: 8px; font-size: 13px; }
+.cw-progression-group .cw-pill, .cw-progression-links .cw-pill { margin: 0; }
+.cw-progression-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.cw-progression-links .cw-muted { margin: 0; }
+.cw-progression-detail summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.cw-progression-detail > .cw-link { margin-top: 6px; }
