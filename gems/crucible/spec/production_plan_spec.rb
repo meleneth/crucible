@@ -42,8 +42,19 @@ RSpec.describe Crucible::ProductionPlan do
     expect(project).to eq(result)
   end
 
-  it "recursively expands shared demands, rounds batches and reuses byproducts" do
+  # Mine coal also produces ore. Buy the remaining ore after using the
+  # byproduct instead of running additional batches to satisfy ore demand.
+  let(:external_ore) { meta.sub("quantity: 100 do", "quantity: 100 do\nexternal [:item, :ore]") }
+
+  it "can run a multi-output recipe again for its second output" do
     result = project(source + coal_recipe)
+    expect(result[:steps].map { |step| step[:batches] }).to eq([34, 66, 100])
+    expect(result[:external]).to eq([{id: [:item, :tin], quantity: 200, unit_value: 7.0, value: 1400.0}])
+    expect(result[:surplus]).to eq([{id: [:item, :coal], quantity: 200}])
+  end
+
+  it "recursively expands shared demands, rounds batches and reuses byproducts" do
+    result = project(source + coal_recipe, external_ore)
     expect(result[:external]).to eq([{id: [:item, :ore], quantity: 132, unit_value: 2.0, value: 264.0}, {id: [:item, :tin], quantity: 68, unit_value: 7.0, value: 476.0}])
     expect(result[:external_value]).to eq(740.0)
     expect(result[:surplus]).to eq([{id: [:item, :coal], quantity: 2}])
@@ -58,9 +69,9 @@ RSpec.describe Crucible::ProductionPlan do
     expect(ambiguous[:status]).to eq(:unresolved)
     expect(ambiguous[:diagnostics]).to include(a_hash_including(kind: :ambiguous_recipe, id: [:item, :coal]))
     expect(ambiguous[:production_seconds]).to be_nil
-    selected = meta.sub("quantity: 100 do", "quantity: 100 do\nrecipe [:item, :coal], using: [:action, :mine_coal]")
+    selected = external_ore.sub("quantity: 100 do", "quantity: 100 do\nrecipe [:item, :coal], using: [:action, :mine_coal]")
     expect(project(source + coal_recipe + alternative, selected)[:production_seconds]).to eq(736.0)
-    external = meta.sub("quantity: 100 do", "quantity: 100 do\nexternal [:item, :coal]")
+    external = external_ore.sub("quantity: 100 do", "quantity: 100 do\nexternal [:item, :coal]")
     expect(project(source + coal_recipe + alternative, external)[:production_seconds]).to eq(600.0)
   end
 
