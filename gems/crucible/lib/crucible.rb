@@ -158,11 +158,27 @@ module Crucible
       spec[:dependency_views] = dependency_views unless dependency_views.empty?
       spec[:relationship_semantics] = relationship_semantics unless relationship_semantics.empty?
       @schema = Crucible.freeze_tree(spec)
-      types.each_key { |name| resolve_type(name) }
+      types.each do |name, descriptor|
+        validate_descriptor!(resolve_type(name), descriptor)
+      end
       definitions.each_value do |definition|
-        definition[:properties].each_value { |p| resolve_type(p.fetch(:type)) }
+        definition[:properties].each_value do |p|
+          type = resolve_type(p.fetch(:type))
+          validate_descriptor!(type, p)
+          next unless p.key?(:catalog)
+          catalog = definitions[p[:catalog]]
+          unless type[:base] == :symbol && catalog &&
+                 catalog[:properties].keys == [:display] &&
+                 resolve_type(catalog[:properties][:display][:type])[:base] == :string &&
+                 catalog[:relationships].empty?
+            raise Invalid, "Catalog requires a symbol property and a definition with only a string display field"
+          end
+        end
         definition[:relationships].each_value do |r|
-          r.fetch(:attributes, {}).each_value { |descriptor| resolve_type(descriptor.fetch(:type)) }
+          unless [true, false].include?(r[:many]) && [true, false].include?(r[:required])
+            raise Invalid, "Relationship cardinality and required flag must be boolean"
+          end
+          r.fetch(:attributes, {}).each_value { |descriptor| validate_descriptor!(resolve_type(descriptor.fetch(:type)), descriptor) }
           Array(r[:target]).each do |target|
             raise Invalid, "Unknown target #{target}" unless definitions.key?(target)
           end
@@ -174,6 +190,24 @@ module Crucible
       dependency_views.each_value { |view| DependencyGraph.validate_view!(self, view) }
       freeze
     end
+
+    def validate_descriptor!(type, descriptor)
+      if descriptor.key?(:required) && ![true, false].include?(descriptor[:required])
+        raise Invalid, "Required flag must be boolean"
+      end
+      limits = type.merge(descriptor)
+      %i[minimum maximum].each do |bound|
+        next unless limits.key?(bound)
+        value = limits[bound]
+        unless %i[integer decimal].include?(type[:base]) && value.is_a?(Numeric) && value.real? && value.finite?
+          raise Invalid, "Expected numeric #{bound} on numeric type"
+        end
+      end
+      if limits.key?(:minimum) && limits.key?(:maximum) && limits[:minimum] > limits[:maximum]
+        raise Invalid, "Minimum exceeds maximum"
+      end
+    end
+    private :validate_descriptor!
 
     def dependency_view(name)
       schema.fetch(:dependency_views, {}).fetch(name.to_sym) { raise Invalid, "Unknown dependency view #{name}" }
@@ -400,3 +434,5 @@ require_relative "crucible/workbench"
 require_relative "crucible/modifiers"
 require_relative "crucible/labs"
 require_relative "crucible/weighted_pool"
+
+require_relative "crucible/meta_source"

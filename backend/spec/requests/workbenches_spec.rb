@@ -235,4 +235,51 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(project.revisions.count).to eq(4)
     expect(head(project)["categories"]).to include(a_hash_including("id" => "plants", "count" => 1))
   end
+
+  it "edits contract and project source together and restores both historical bytes" do
+    project = create_project(starter: "custom")
+    first = head(project)
+    expect(first["contract"]["domain"]["name"]).to eq("custom")
+    get "/projects/#{project.id}"
+    expect(response.body).to include("cw-meta-source")
+    meta = first["meta_source"].sub("property :display, :string", "property :display, :string\n    property :tier, :integer")
+    source = "resource :ore do\n  display \"Ore\"\n  tier 1\nend\n"
+    payload = {source: source, meta_source: meta, seeds: [], expected_revision_id: first["revision_id"]}
+    post "/projects/#{project.id}/preview_source", params: payload, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(project.revisions.count).to eq(1)
+    post "/projects/#{project.id}/save_source", params: payload, as: :json
+    expect(response).to have_http_status(:ok)
+    saved = head(project)
+    expect(saved["meta_source"]).to eq(meta)
+    expect(saved["meta_revision"]).to eq(Digest::SHA256.hexdigest(meta))
+    expect(saved["source"]).to eq(source)
+    expect(project.revisions.count).to eq(2)
+    post "/projects/#{project.id}/save_source", params: payload.merge(expected_revision_id: saved["revision_id"], meta_source: first["meta_source"]), as: :json
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(project.revisions.count).to eq(2)
+    post "/projects/#{project.id}/save_source", params: payload.merge(expected_revision_id: first["revision_id"]), as: :json
+    expect(response).to have_http_status(:conflict)
+    post "/projects/#{project.id}/revisions/#{first["revision_id"]}/restore", params: {expected_revision_id: saved["revision_id"]}
+    expect(response).to have_http_status(:see_other)
+    restored = head(project)
+    expect(restored["meta_source"]).to eq(first["meta_source"])
+    expect(restored["source"]).to eq(first["source"])
+    expect(project.revisions.count).to eq(3)
+  end
+
+  it "allows contract-only revisions and creates an independent Fairlanes project" do
+    project = create_project(starter: "fairlanes")
+    first = head(project)
+    expect(first["contract"]["domain"]["name"]).to eq("fairlanes")
+    expect(first["definitions"].map { |d| d["name"] }).to include("monster", "skill", "material")
+    meta = first["meta_source"] + "# contract note\n"
+    post "/projects/#{project.id}/save_source", params: {source: first["source"], meta_source: meta,
+      seeds: [], expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(project.revisions.count).to eq(2)
+    expect(head(project)["meta_source"]).to eq(meta)
+    get "/projects/#{project.id}/meta_source"
+    expect(response.body).to eq(meta)
+  end
 end

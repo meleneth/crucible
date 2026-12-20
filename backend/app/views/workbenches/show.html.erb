@@ -11,12 +11,13 @@
   data-workbench-edit-url-value="<%= edit_source_project_path(@project) %>">
   <header class="cw-header">
     <div>
-      <div class="cw-brand"><%= render RetroUI::Rails::ButtonComponent.new(label: "Projects", variant: :link, size: :sm, html_options: {class: "cw-link"}, href: projects_path) %> <span>/</span> Rovlem lab · Material progression</div>
+      <div class="cw-brand"><%= render RetroUI::Rails::ButtonComponent.new(label: "Projects", variant: :link, size: :sm, html_options: {class: "cw-link"}, href: projects_path) %> <span>/</span> <span data-workbench-target="contractName">Project workspace</span></div>
       <h1><%= @project.name %></h1>
     </div>
     <div class="cw-actions">
       <%= render RetroUI::Rails::ButtonComponent.new(label: "Revision history", variant: :outline, size: :sm, html_options: {class: "cw-button"}, href: project_revisions_path(@project)) %>
       <%= render RetroUI::Rails::ButtonComponent.new(label: "Export source", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {turbo: false}}, href: source_project_path(@project)) %>
+      <%= render RetroUI::Rails::ButtonComponent.new(label: "Export meta-DSL", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {turbo: false}}, href: meta_source_project_path(@project)) %>
       <%= render RetroUI::Rails::ButtonComponent.new(label: "Reload saved", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#reset"}}) %>
     </div>
   </header>
@@ -33,6 +34,7 @@
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "categories", text: "Categories", active: false, html_options: {id: "cw-trigger-categories", aria: {controls: "cw-tab-categories"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "dependencies", text: "Dependencies", active: false, html_options: {id: "cw-trigger-dependencies", aria: {controls: "cw-tab-dependencies"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "audit", text: "Audit", active: false, html_options: {id: "cw-trigger-audit", aria: {controls: "cw-tab-audit"}}) %>
+        <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "meta", text: "Meta-DSL", active: false, html_options: {id: "cw-trigger-meta", aria: {controls: "cw-tab-meta"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "source", text: "DSL source", active: false, html_options: {id: "cw-trigger-source", aria: {controls: "cw-tab-source"}}) %>
       <% end %>
     <%= render RetroUI::Rails::TabsContentComponent.new(value: "records", active: true, html_options: {id: "cw-tab-records", aria: {labelledby: "cw-trigger-records"}, class: "cw-tab-content"}) do %>
@@ -80,10 +82,23 @@
     <% end %>
       </div>
     <% end %>
+    <%= render RetroUI::Rails::TabsContentComponent.new(value: "meta", active: false, html_options: {id: "cw-tab-meta", aria: {labelledby: "cw-trigger-meta"}, class: "cw-tab-content"}) do %>
+      <div class="cw-tab-grid">
+        <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-source-panel"}) do %>
+          <header class="cw-panel-head"><h2>Meta-DSL source</h2><div class="cw-actions"><%= render RetroUI::Rails::ButtonComponent.new(label: "Discard draft", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#discard"}}) %><%= render RetroUI::Rails::ButtonComponent.new(label: "Save workspace", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", data: {action: "workbench#apply"}}) %></div></header>
+          <%= render RetroUI::Rails::LabelComponent.new(text: "Vocabulary, domain, grammar, affordances and workbench", for_id: "cw-meta-source") %>
+          <%= render RetroUI::Rails::TextareaComponent.new(html_options: {id: "cw-meta-source", class: "cw-meta-source", data: {workbench_target: "metaSource", action: "input->workbench#draftChanged"}, spellcheck: "false", aria: {label: "Meta-DSL source"}}) %>
+        <% end %>
+        <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel"}) do %>
+          <header class="cw-panel-head"><h2>Compiled contract</h2></header>
+          <div class="cw-content" data-workbench-target="metaSummary"></div>
+        <% end %>
+      </div>
+    <% end %>
     <%= render RetroUI::Rails::TabsContentComponent.new(value: "source", active: false, html_options: {id: "cw-tab-source", aria: {labelledby: "cw-trigger-source"}, class: "cw-tab-content"}) do %>
       <div class="cw-tab-grid">
     <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-source-panel"}) do %>
-      <header class="cw-panel-head"><h2>Project source</h2><div class="cw-actions"><%= render RetroUI::Rails::ButtonComponent.new(label: "Discard draft", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#discard"}}) %><%= render RetroUI::Rails::ButtonComponent.new(label: "Save source", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", data: {action: "workbench#apply"}}) %></div></header>
+      <header class="cw-panel-head"><h2>Project source</h2><div class="cw-actions"><%= render RetroUI::Rails::ButtonComponent.new(label: "Discard draft", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#discard"}}) %><%= render RetroUI::Rails::ButtonComponent.new(label: "Save workspace", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", data: {action: "workbench#apply"}}) %></div></header>
       <%= render RetroUI::Rails::LabelComponent.new(text: "Project DSL source", for_id: "cw-source", html_options: {class: "cw-sr"}) %>
       <%= render RetroUI::Rails::TextareaComponent.new(html_options: {id: "cw-source", data: {workbench_target: "source", action: "input->workbench#draftChanged"}, spellcheck: "false", aria: {label: "Project DSL source"}}) %>
     <% end %>

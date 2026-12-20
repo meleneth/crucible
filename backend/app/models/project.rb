@@ -5,7 +5,7 @@ class Project < ApplicationRecord
     dependent: :restrict_with_exception
 
   validates :name, presence: true, length: {maximum: 120}
-  validates :lab, inclusion: {in: %w[rovlem_progression]}
+  validates :lab, presence: true, length: {maximum: 64}
 
   def head_revision
     # Never reuse a cached head when comparing a writer's expected revision.

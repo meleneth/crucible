@@ -110,7 +110,7 @@ export class WorkbenchView {
     this.targets.status.classList.toggle("cw-error", error)
   }
   get dirty() {
-    return !!this.data && (this.targets.source.value !== this.data.source || this.pendingSeeds !== null)
+    return !!this.data && (this.targets.source.value !== this.data.source || this.targets.metaSource.value !== this.data.meta_source || this.pendingSeeds !== null)
   }
   setBusy(busy) {
     this.busy = busy
@@ -142,10 +142,11 @@ export class WorkbenchView {
       this.draftProjection = null
       this.pendingSeeds = null
       this.targets.source.value = result.source
+      this.targets.metaSource.value = result.meta_source
       if (after) after(result)
       if (!(this.view.inspectors || []).some(entry => same(entry.id, this.selected)) && !result.chart.nodes.some(node => same(node.id, this.selected))) {
         this.selected = result.chart.nodes.find(node => node.focused &&
-          result.chart.edges.some(edge => same(edge.target, node.id)))?.id || result.chart.nodes[0]?.id || this.view.inspectors?.find(entry => entry.id[0] !== "category")?.id || null
+          result.chart.edges.some(edge => same(edge.target, node.id)))?.id || result.chart.nodes[0]?.id || this.view.inspectors?.find(entry => entry.id[0] !== this.projection.category_catalog)?.id || null
       }
       this.render()
       this.status("Saved revision " + result.revision_number + " · " + result.revision.slice(0, 10))
@@ -158,13 +159,14 @@ export class WorkbenchView {
   reset() { return this.request(this.urls.initial, undefined, () => { this.selected = null }) }
   apply() {
     if (!this.data) return
-    return this.request(this.urls.preview, { source: this.targets.source.value, seeds: this.pendingSeeds ?? this.data.seeds, expected_revision_id: this.data.revision_id })
+    return this.request(this.urls.preview, { source: this.targets.source.value, meta_source: this.targets.metaSource.value, seeds: this.pendingSeeds ?? this.data.seeds, expected_revision_id: this.data.revision_id })
   }
   discard() {
     if (!this.data || this.busy) return
     this.cancelDraft()
     this.draftProjection = null
     this.targets.source.value = this.data.source
+    this.targets.metaSource.value = this.data.meta_source
     this.pendingSeeds = null
     this.render()
     this.status("Saved revision " + this.data.revision_number + " · Draft discarded")
@@ -193,13 +195,14 @@ export class WorkbenchView {
     const abort = new AbortController()
     this.draftAbort = abort
     const source = this.targets.source.value
+    const meta_source = this.targets.metaSource.value
     const seeds = this.pendingSeeds ?? this.data.seeds
     const base = this.data.revision_id
-    const stale = () => this.disposed || epoch !== this.draftEpoch || source !== this.targets.source.value || base !== this.data.revision_id
+    const stale = () => this.disposed || epoch !== this.draftEpoch || source !== this.targets.source.value || meta_source !== this.targets.metaSource.value || base !== this.data.revision_id
     // The worker is a pure projection engine. It cannot write to the API.
     if (this.reactivity?.preview) {
       try {
-        const result = await this.reactivity.preview({source, seeds}, abort.signal)
+        const result = await this.reactivity.preview({source, meta_source, seeds}, abort.signal)
         if (stale()) return
         if (!result.ok) {
           this.status("Unsaved draft: " + result.error + " · Showing last valid projection", true)
@@ -207,7 +210,7 @@ export class WorkbenchView {
         }
         const previous = this.projection
         const deltaMatches = result.previous?.revision === previous.revision &&
-          same(result.previous?.seeds, previous.seeds)
+          result.previous?.meta_revision === previous.meta_revision && same(result.previous?.seeds, previous.seeds)
         this.draftProjection = result.projection
         this.render("projection", deltaMatches ? result.regions : undefined)
         this.status("Valid unsaved draft · Local preview; save to create a revision")
@@ -227,7 +230,7 @@ export class WorkbenchView {
     try {
       const response = await this.fetcher(this.urls.draft, {
         method: "POST", headers, credentials: "same-origin", signal: abort.signal,
-        body: JSON.stringify({source, seeds, expected_revision_id: base})
+        body: JSON.stringify({source, meta_source, seeds, expected_revision_id: base})
       })
       const result = await response.json()
       if (stale()) return
@@ -251,7 +254,7 @@ export class WorkbenchView {
       this.draftChanged()
       return
     }
-    return this.request(this.urls.preview, { source: this.data.source, seeds, expected_revision_id: this.data.revision_id })
+    return this.request(this.urls.preview, { source: this.data.source, meta_source: this.data.meta_source, seeds, expected_revision_id: this.data.revision_id })
   }
   edit(operation, after) {
     if (this.dirty) { this.status("Apply or discard the draft before editing the current projection.", true); return }
@@ -283,7 +286,28 @@ export class WorkbenchView {
       console.warn("Carbn invalidation failed; using direct renderer", error)
     }
     regions ??= ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds"]
+    if (signal === "projection") this.renderMetaSummary()
     for (const region of regions) this["render" + region[0].toUpperCase() + region.slice(1)]()
+  }
+  renderMetaSummary() {
+    const el = this.targets.metaSummary
+    const contract = this.projection?.contract
+    if (!el || !contract) return
+    const domain = contract.domain
+    if (this.targets.contractName) this.targets.contractName.textContent = title(domain.name)
+    el.replaceChildren()
+    for (const [label, entries] of [
+      ["Relationship vocabulary", domain.relationship_semantics],
+      ["Semantic types", domain.types],
+      ["Definitions", domain.definitions],
+      ["Grammar declarations", contract.grammar],
+      ["Projections", domain.dependency_views],
+      ["Workbench views", contract.workbench.views]
+    ]) {
+      const names = Object.keys(entries || {})
+      this.section(el, label, names.length)
+      for (const name of names) el.append(html("p", title(name)))
+    }
   }
   renderContent() {
     const el = this.targets.content
@@ -333,6 +357,7 @@ export class WorkbenchView {
   renderCategories() {
     const el = this.targets.categories
     if (!el) return
+    if (!this.projection.category_catalog) { el.replaceChildren(html("p", "No category catalog declared in the meta-DSL.", "cw-muted")); return }
     const entries = this.projection.categories || []
     const form = html("form", undefined, "cw-create-form")
     const id = this.valueInput({base: "symbol", required: true}, "", "Category identity")
@@ -346,8 +371,8 @@ export class WorkbenchView {
     el.replaceChildren(form)
     for (const category of entries) {
       const row = html("section", undefined, "cw-category-row")
-      row.append(html("h3", category.display), html("p", category.id + " · " + category.count + " items" +
-        (category.declared ? "" : " · inferred from legacy source"), "cw-muted"))
+      row.append(html("h3", category.display), html("p", category.id + " · " + category.count + " references" +
+        (category.declared ? "" : " · inferred from project source"), "cw-muted"))
       const labelForm = html("form", undefined, "cw-inline-form")
       const labelInput = this.valueInput({base: "string", required: true}, category.display, "Display name for " + category.id)
       const labelSave = this.widget("button", category.declared ? "Set label" : "Declare category"); labelSave.type = "submit"

@@ -1,0 +1,76 @@
+# Authored workspace contracts
+
+A project revision now contains meta-DSL bytes and their SHA-256 digest,
+project DSL bytes and their SHA-256 digest, and starting-resource identities.
+There is no writable copy of the compiled schema or graph in PostgreSQL.
+The project template only selects initial source; subsequent edits use the
+revision's authored contract.
+
+The Meta-DSL tab and project DSL tab share a draft transaction. A save
+validates both documents against each other, then atomically appends a
+revision using the existing expected-head UUID lock. A contract-only edit
+creates a revision even if project source is unchanged. Invalid drafts keep
+the last valid projection; no implicit migration or rewriting occurs.
+To introduce a required field, edit both documents before saving.
+Historical restores and meta-DSL exports include the exact saved contract.
+
+The same restricted Prism compiler runs in native Ruby and Ruby WASM.
+It interprets only receiverless, explicitly allowlisted declaration methods,
+literal arrays/maps/scalars, and parameterless declaration blocks.
+There is no eval of authored source. Unknown methods, receiver calls,
+interpolations, splats and assignments are invalid.
+
+## Example
+
+    domain :workshop do
+      semantic_type :positive_count, base: :integer, minimum: 1
+      definition :part do
+        property :display, :string
+      end
+      definition :assembly do
+        property :display, :string
+        relationship :inputs, target: :part, many: true, required: false,
+          semantic: :consumes, attributes: {quantity: :positive_count}
+      end
+      projection :manufacturing do
+        processes :assembly
+        focus :part
+      end
+    end
+
+    workbench :workshop do
+      view :design, projection: :manufacturing do
+        dependency_graph
+        content_inspector
+        coverage_matrix
+        audit_panel
+        synchronize_selection
+      end
+    end
+
+Optional vocabulary, grammar and affordances sections use the restricted
+forms of the existing trusted builders. A symbol property with
+`catalog: :classification` selects a managed catalog definition having
+one string display property. The category editor discovers its definition
+and all referencing fields through the contract rather than knowing item
+or category by name.
+
+Rovlem, Fairlanes design lab and custom domain are starter options. The
+Fairlanes template is a design fixture, not a native runtime or DSL adapter.
+
+## Current boundaries
+
+The browser shell requires exactly one dependency view containing all four
+current panel kinds, and supports one catalog definition. The core compiler
+supports multiple views, but generic panel/tab composition remains open.
+Meta-DSL text authoring is implemented; structured meta-DSL AST edits and
+migration generation remain open. Source and record size limits still apply.
+
+The pre-contract schema is intentionally not backward-compatible. The
+migration requires an empty project_revisions table; reset the disposable
+development database if it has old experimental projects (do not reset a
+database that contains work you want to keep). No database reset is run by
+this change. Rebuild the backend and WASM assets together after migration.
+
+Run the core and chart gem suites, Rails request/model suites, Node tests,
+and the packaged native/WASM parity smoke before deploying.

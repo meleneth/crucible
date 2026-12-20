@@ -22,6 +22,13 @@ class ProjectsController < ApplicationController
     render "workbenches/show"
   end
 
+  def meta_source
+    project = Project.find(params[:id])
+    revision = project.head_revision
+    send_data revision.meta_source, filename: "crucible-#{project.id}-r#{revision.number}-meta.rb",
+      type: "text/plain; charset=utf-8", disposition: "attachment"
+  end
+
   def source
     project = Project.find(params[:id])
     revision = project.head_revision

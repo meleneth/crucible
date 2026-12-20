@@ -18,12 +18,12 @@ class WorkbenchesController < ApplicationController
 
   def preview
     render json: ProjectWorkspace.new(@project).preview(source: params[:source], seeds: params[:seeds],
-      expected_revision_id: params[:expected_revision_id])
+      expected_revision_id: params[:expected_revision_id], meta_source: params[:meta_source])
   end
 
   def save
     render json: ProjectWorkspace.new(@project).save(source: params[:source], seeds: params[:seeds],
-      expected_revision_id: params[:expected_revision_id])
+      expected_revision_id: params[:expected_revision_id], meta_source: params[:meta_source])
   end
 
   def edit

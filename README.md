@@ -58,6 +58,8 @@ No OpenTelemetry stack or Kubernetes resources in the initial scaffold. No GitHu
 
 Open the development backend at `/` to create and load durable progression projects. See [browser workbench](docs/browser-workbench.md) for persistence, transport and verification commands.
 
+See [authored workspace contracts](docs/meta-source.md) for the Meta-DSL editor and atomic contract/source revision model.
+
 See [workbench contracts](docs/workbench.md) for linked presentation projections and structural compact-member edits.
 
 See [language layers](docs/language-layers.md) for reusable vocabulary, independent grammar and projection composition.

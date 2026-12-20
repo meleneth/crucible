@@ -16,6 +16,7 @@ Rails.application.routes.draw do
       post :save_source, to: "workbenches#save"
       post :edit_source, to: "workbenches#edit"
       get :source
+      get :meta_source
     end
     resources :revisions, controller: "project_revisions", only: %i[index show] do
       post :restore, on: :member

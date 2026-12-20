@@ -11,12 +11,15 @@ sources = [
   ["canonical", Crucible::Labs.rovlem_progression_source, []],
   ["unicode", "category :plants do\n display \"Herbes 🌿\"\nend\n", []],
   ["invalid", "item :", []],
-  ["forbidden call", "system('echo never')", []]
+  ["forbidden call", "system('echo never')", []],
+  ["custom contract", "", [], Crucible::Labs.custom_meta_source],
+  ["fairlanes contract", "", [], Crucible::Labs.fairlanes_meta_source],
+  ["invalid contract", "", [], "system('echo never')"]
 ]
-puts JSON.generate(sources.map do |name, source, seeds|
-  payload = {source: source, seeds: seeds}
+puts JSON.generate(sources.map do |name, source, seeds, meta_source|
+  payload = {source: source, seeds: seeds, meta_source: meta_source || fixture[:meta_source]}
   expected = begin
-    {ok: true, projection: engine.preview(**payload)}
+    {ok: true, projection: WorkbenchPreview.new(meta_source: payload.fetch(:meta_source)).preview(source: source, seeds: seeds)}
   rescue Crucible::Invalid => error
     {ok: false, error: error.message}
   end

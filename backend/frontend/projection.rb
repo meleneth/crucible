@@ -7,18 +7,19 @@ module CrucibleFrontend
   # A transactional browser-local session using the identical Rails projection
   # adapter. Invalid source rolls back the Carbn store and its derived signals.
   class Projection
-    def initialize(engine: WorkbenchPreview.new)
-      @engine = engine
-      engine = @engine
+    def initialize
       graph = Carbn::Graph.define do
         state :source, initial: ""
+        state :meta_source, initial: Crucible::Labs.rovlem_meta_source
         state :seeds, initial: [].freeze
-        derive(:candidate, from: %i[source seeds]) { |source, seeds| engine.preview(source: source, seeds: seeds) }
-        derive(:content, from: [:candidate]) { |candidate| Projection.content(candidate) }
-        derive(:categories, from: [:candidate]) { |candidate| candidate[:categories] }
+        derive(:candidate, from: %i[source meta_source seeds]) do |source, meta_source, seeds|
+          WorkbenchPreview.new(meta_source: meta_source).preview(source: source, seeds: seeds)
+        end
+        derive(:content, from: [:candidate]) { |candidate| [candidate[:category_catalog], Projection.content(candidate)] }
+        derive(:categories, from: [:candidate]) { |candidate| [candidate[:category_catalog], candidate[:categories]] }
         derive(:create, from: [:candidate]) { |candidate| candidate[:definitions] }
         derive(:graph, from: [:candidate]) { |candidate| [candidate[:chart], Projection.panel(candidate, :audit_panel)[:reachable], Projection.panel(candidate, :audit_panel)[:unconnected]] }
-        derive(:inspector, from: [:candidate]) { |candidate| [Projection.inspectors(candidate), candidate[:chart], candidate[:definitions], candidate[:seeds]] }
+        derive(:inspector, from: [:candidate]) { |candidate| [Projection.inspectors(candidate), candidate[:chart], candidate[:definitions], candidate[:seeds], candidate[:category_catalog]] }
         derive(:coverage, from: [:candidate]) { |candidate| [Projection.panel(candidate, :coverage_matrix), Projection.content(candidate)] }
         derive(:audit, from: [:candidate]) { |candidate| [Projection.panel(candidate, :audit_panel), Projection.content(candidate)] }
         derive(:seed_rows, from: [:candidate]) { |candidate| [candidate[:seeds], Projection.content(candidate)] }
@@ -35,7 +36,7 @@ module CrucibleFrontend
       @store.subscribe { |regions, _revision| @regions = regions }
     end
 
-    def self.view(candidate) = candidate.fetch(:snapshot).fetch(:views).fetch(:materials)
+    def self.view(candidate) = candidate.fetch(:snapshot).fetch(:views).values.first
     def self.inspectors(candidate) = view(candidate).fetch(:inspectors)
     def self.panel(candidate, kind) = view(candidate).fetch(:panels).values.find { |panel| panel[:kind] == kind }.fetch(:data)
     def self.content(candidate)
@@ -44,15 +45,16 @@ module CrucibleFrontend
       end
     end
 
-    def preview(source:, seeds:)
+    def preview(source:, seeds:, meta_source: Crucible::Labs.rovlem_meta_source)
       prior = @store.get(:candidate)
       @regions = []
       @store.transaction do |store|
         store.set(:source, source)
+        store.set(:meta_source, meta_source)
         store.set(:seeds, seeds)
       end
       {ok: true, projection: @store.get(:candidate), regions: @regions,
-       previous: {revision: prior[:revision], seeds: prior[:seeds]}}
+       previous: {revision: prior[:revision], meta_revision: prior[:meta_revision], seeds: prior[:seeds]}}
     rescue Crucible::Invalid => error
       {ok: false, error: error.message}
     end
@@ -60,7 +62,7 @@ module CrucibleFrontend
     # Wire format is data only, never interpreted as Ruby.
     def preview_json(input)
       payload = JSON.parse(input)
-      JSON.generate(preview(source: payload.fetch("source"), seeds: payload.fetch("seeds")))
+      JSON.generate(preview(source: payload.fetch("source"), seeds: payload.fetch("seeds"), meta_source: payload.fetch("meta_source", Crucible::Labs.rovlem_meta_source)))
     end
   end
 end

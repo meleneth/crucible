@@ -6,6 +6,8 @@ class ProjectRevision < ApplicationRecord
   belongs_to :project, inverse_of: :revisions
   validates :number, numericality: {only_integer: true, greater_than: 0}
   validates :source_digest, format: {with: /\A[0-9a-f]{64}\z/}
+  validates :meta_digest, format: {with: /\A[0-9a-f]{64}\z/}
+  validate :meta_matches_digest
   validate :source_matches_digest
   validate :seed_identities
 
@@ -15,6 +17,12 @@ class ProjectRevision < ApplicationRecord
   end
 
   private
+
+  def meta_matches_digest
+    unless meta_source.is_a?(String) && Digest::SHA256.hexdigest(meta_source) == meta_digest
+      errors.add(:meta_source, "does not match its digest")
+    end
+  end
 
   def source_matches_digest
     unless source.is_a?(String) && Digest::SHA256.hexdigest(source) == source_digest

@@ -4,13 +4,14 @@ import { WorkbenchView } from "../../app/javascript/workbench_view.js"
 
 const iron = ["item", "iron"], tin = ["item", "tin"]
 function fixture(source = "old source") {
-  return {source, revision: "revision12345678", revision_id: "stored-id", revision_number: 1, seeds: [iron],
+  return {source, meta_source: "old meta", meta_revision: "meta123", revision: "revision12345678", revision_id: "stored-id", revision_number: 1, seeds: [iron],
     chart: {nodes: [{id: iron, focused: true}, {id: tin, focused: true}], edges: []}}
 }
 function setup() {
   const status = {dataset: {workbenchTarget: "status"}, classList: {toggle() {}}, textContent: ""}
   const source = {dataset: {workbenchTarget: "source"}, value: ""}
-  const root = {querySelectorAll(selector) {return selector === "[data-workbench-target]" ? [status, source] : []}, setAttribute() {}}
+  const meta = {dataset: {workbenchTarget: "metaSource"}, value: ""}
+  const root = {querySelectorAll(selector) {return selector === "[data-workbench-target]" ? [status, source, meta] : []}, setAttribute() {}}
   const calls = []
   let failure = null
   const fetcher = async (url, request) => {
@@ -21,7 +22,7 @@ function setup() {
   const view = new WorkbenchView(root, {initial: "/initial", preview: "/preview", edit: "/edit"}, fetcher)
   view.render = () => {}
   view.renderSeeds = () => {}
-  return {view, status, source, calls, reject: (message = "Invalid source") => {failure = message}}
+  return {view, status, source, meta, calls, reject: (message = "Invalid source") => {failure = message}}
 }
 globalThis.document = {querySelector() {return null}}
 
@@ -73,7 +74,7 @@ test("seed changes while dirty are staged until source preview", async () => {
   view.changeSeeds([tin])
   assert.equal(calls.length, 1)
   await view.apply()
-  assert.deepEqual(calls[1].body, {source: "new source", seeds: [tin], expected_revision_id: "stored-id"})
+  assert.deepEqual(calls[1].body, {source: "new source", meta_source: "old meta", seeds: [tin], expected_revision_id: "stored-id"})
   assert.equal(view.dirty, false)
 })
 
@@ -164,7 +165,7 @@ test("local preview never uses an HTTP round trip and preserves saved source", a
   await view.reset()
   view.reactivity = {preview: async ({source, seeds}) => ({
     ok: true, projection: {...fixture(source), seeds}, regions: [],
-    previous: {revision: view.data.revision, seeds: view.data.seeds}
+    previous: {revision: view.data.revision, meta_revision: view.data.meta_revision, seeds: view.data.seeds}
   })}
   source.value = "locally edited"
   view.draftChanged()
@@ -204,4 +205,19 @@ test("region deltas are only applied against the projection that actually preced
   clearTimeout(view.draftTimer)
   await view.previewDraft()
   assert.deepEqual(renders[0], ["projection", undefined])
+})
+
+ test("contract draft and project draft save together, and discard together", async () => {
+  const {view, source, meta, calls} = setup()
+  await view.reset()
+  meta.value = "new meta"
+  source.value = "new source"
+  assert.equal(view.dirty, true)
+  await view.apply()
+  assert.equal(calls[1].body.meta_source, "new meta")
+  assert.equal(calls[1].body.source, "new source")
+  meta.value = "discard me"
+  view.discard()
+  assert.equal(meta.value, view.data.meta_source)
+  assert.equal(view.dirty, false)
 })

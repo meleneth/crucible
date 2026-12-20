@@ -13,14 +13,15 @@ class ProjectWorkspace
   end
 
   def self.create!(name:, starter:)
-    engine = WorkbenchPreview.new
     candidate = case starter
-    when "fixture" then engine.initial
-    when "empty" then engine.preview(source: "", seeds: [])
+    when "fixture" then WorkbenchPreview.new.initial
+    when "empty" then WorkbenchPreview.new.preview(source: "", seeds: [])
+    when "custom" then WorkbenchPreview.new(meta_source: Crucible::Labs.custom_meta_source).preview(source: "", seeds: [])
+    when "fairlanes" then WorkbenchPreview.new(meta_source: Crucible::Labs.fairlanes_meta_source).preview(source: "", seeds: [])
     else raise Crucible::Invalid, "Choose a starter dataset"
     end
     Project.transaction do
-      project = Project.create!(name: name, lab: "rovlem_progression")
+      project = Project.create!(name: name, lab: candidate.fetch(:contract).fetch(:domain).fetch(:name).to_s)
       append!(project, 1, candidate)
       project
     end
@@ -28,7 +29,8 @@ class ProjectWorkspace
 
   def self.append!(project, number, candidate)
     project.revisions.create!(number: number, source: candidate.fetch(:source),
-      source_digest: candidate.fetch(:revision), seeds: normalize_seeds(candidate.fetch(:seeds)))
+      source_digest: candidate.fetch(:revision), meta_source: candidate.fetch(:meta_source),
+      meta_digest: candidate.fetch(:meta_revision), seeds: normalize_seeds(candidate.fetch(:seeds)))
   end
 
   def self.normalize_seeds(seeds)
@@ -36,9 +38,7 @@ class ProjectWorkspace
   end
 
   def initialize(project)
-    raise Crucible::Invalid, "Unsupported project lab" unless project.lab == "rovlem_progression"
     @project = project
-    @engine = WorkbenchPreview.new
   end
 
   def load
@@ -47,15 +47,16 @@ class ProjectWorkspace
   end
 
   # Draft previews are disposable and never append a revision.
-  def preview(source:, seeds:, expected_revision_id:)
+  def preview(source:, seeds:, expected_revision_id:, meta_source: nil)
     base = @project.head_revision
     check_head!(base, expected_revision_id)
-    @engine.preview(source: source, seeds: seeds).merge(base_revision_id: base.id)
+    engine(meta_source || base.meta_source).preview(source: source, seeds: seeds).merge(base_revision_id: base.id)
   end
 
-  def save(source:, seeds:, expected_revision_id:)
-    check_head!(@project.head_revision, expected_revision_id)
-    candidate = @engine.preview(source: source, seeds: seeds)
+  def save(source:, seeds:, expected_revision_id:, meta_source: nil)
+    base = @project.head_revision
+    check_head!(base, expected_revision_id)
+    candidate = engine(meta_source || base.meta_source).preview(source: source, seeds: seeds)
     commit(candidate, expected_revision_id)
   end
 
@@ -63,7 +64,7 @@ class ProjectWorkspace
     base = @project.head_revision
     check_head!(base, expected_revision_id)
     raise Crucible::Invalid, "Stored source or revision digest mismatch" unless source_revision == base.source_digest
-    candidate = @engine.edit(source: base.source, seeds: base.seeds,
+    candidate = engine(base.meta_source).edit(source: base.source, seeds: base.seeds,
       revision: source_revision, operation: operation)
     commit(candidate, expected_revision_id)
   end
@@ -77,9 +78,13 @@ class ProjectWorkspace
 
   private
 
+  def engine(meta_source)
+    WorkbenchPreview.new(meta_source: meta_source)
+  end
+
   def validated_candidate(revision)
-    candidate = @engine.preview(source: revision.source, seeds: revision.seeds)
-    unless candidate.fetch(:revision) == revision.source_digest
+    candidate = engine(revision.meta_source).preview(source: revision.source, seeds: revision.seeds)
+    unless candidate.fetch(:revision) == revision.source_digest && candidate.fetch(:meta_revision) == revision.meta_digest
       raise Crucible::Invalid, "Stored source digest mismatch"
     end
     candidate
@@ -95,7 +100,7 @@ class ProjectWorkspace
       check_head!(current, expected)
       # Compare bytes as well as digest; seed-only edits are real revisions.
       seeds = self.class.normalize_seeds(candidate.fetch(:seeds))
-      if current.source == candidate.fetch(:source) && current.seeds == seeds
+      if current.source == candidate.fetch(:source) && current.meta_source == candidate.fetch(:meta_source) && current.seeds == seeds
         envelope(current, candidate)
       else
         revision = self.class.append!(@project, current.number + 1, candidate)

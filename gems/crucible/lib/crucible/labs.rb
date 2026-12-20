@@ -95,6 +95,197 @@ module Crucible
 
     # Companion design fixture, deliberately separate from the existing Rovlem
     # action contract. These are authored examples, not imported game content.
+    # Editable source for the starter contract, not a second project store.
+    def self.custom_meta_source
+      <<~'META'
+        domain :custom do
+          definition :resource do
+            property :display, :string
+          end
+          definition :process do
+            property :display, :string
+            relationship :inputs, target: :resource, many: true, required: false, semantic: :consumes
+            relationship :outputs, target: :resource, many: true, required: false, semantic: :produces
+          end
+          projection :flow do
+            processes :process
+            focus :resource
+          end
+        end
+
+        workbench :custom do
+          view :flow, projection: :flow do
+            dependency_graph
+            content_inspector
+            coverage_matrix
+            audit_panel
+            synchronize_selection
+          end
+        end
+      META
+    end
+
+    def self.fairlanes_meta_source
+      <<~'META'
+        domain :fairlanes do
+          semantic_type :positive_count, base: :integer, minimum: 1
+          semantic_type :probability, base: :decimal, minimum: 0, maximum: 1
+          definition :material do
+            property :display, :string
+          end
+          definition :skill do
+            property :display, :string
+            property :learn_chance, :probability
+            property :base_effect, :integer
+          end
+          definition :monster do
+            property :display, :string
+            property :hp, :positive_count
+            property :level, :positive_count
+            relationship :known_skills, target: :skill, many: true, required: false
+          end
+          definition :location do
+            property :display, :string
+            relationship :areas, target: :location, many: true, required: false, kind: :containment
+            relationship :available, target: %i[monster material], many: true, required: false, kind: :membership
+          end
+          definition :craft do
+            property :display, :string
+            relationship :ingredients, target: :material, many: true, required: false, semantic: :consumes,
+              attributes: {quantity: :positive_count}
+            relationship :results, target: :material, many: true, required: false, semantic: :produces,
+              attributes: {quantity: :positive_count}
+          end
+          projection :crafting do
+            processes :craft
+            focus :material
+          end
+        end
+
+        workbench :fairlanes do
+          view :crafting, projection: :crafting do
+            dependency_graph
+            content_inspector
+            coverage_matrix
+            audit_panel
+            synchronize_selection
+          end
+        end
+      META
+    end
+
+    def self.rovlem_meta_source
+      <<~'META'
+        vocabulary do
+          semantic :ingredient do
+            references :item
+            role :consumes
+            collection
+            optional
+            attribute :quantity, :positive_count
+          end
+          semantic :product do
+            references :item
+            role :produces
+            collection
+            optional
+            attribute :quantity, :positive_count
+          end
+          semantic :prerequisite do
+            references :milestone
+            role :requires
+            collection
+            optional
+          end
+          semantic :facility do
+            references :milestone
+            role :capability
+            collection
+            optional
+            alternatives
+          end
+          semantic :grant do
+            references :milestone
+            role :unlocks
+            collection
+            optional
+          end
+        end
+        
+        domain :rovlem_progression do
+          semantic_type :positive_count, base: :integer, minimum: 1
+          definition :category do
+            property :display, :string
+          end
+          definition :item do
+            property :display, :string
+            property :category, :symbol, catalog: :category
+            property :tier, :positive_count
+          end
+          definition :milestone do
+            property :display, :string
+          end
+          definition :action do
+            property :display, :string
+            consumes :inputs, :ingredient
+            requires :requirements, :prerequisite
+            capability :alternatives, :facility
+            produces :outputs, :product
+            unlocks :unlocks, :grant
+          end
+          projection :production do
+            processes :action
+            focus :item
+            peers do
+              same :category, :tier
+            end
+          end
+        end
+        
+        grammar do
+          declaration :item do
+            field :label, into: :display
+          end
+          declaration :action do
+            field :label, into: :display
+            entry :consumes, into: :inputs do
+              target
+              attribute :quantity
+            end
+            entry :produces, into: :outputs do
+              target
+              attribute :quantity
+            end
+            entry :requires, into: :requirements do
+              target
+            end
+            entry :either, into: :alternatives do
+              target
+            end
+            entry :unlock, into: :unlocks do
+              target
+            end
+          end
+        end
+        
+        affordances do
+          register :quantity_editor, semantic: :ingredient, provides: %i[inspect edit]
+          register :dependency_inspector, semantic: :consumes, provides: %i[inspect navigate]
+          register :reference_editor, semantic: :reference, provides: %i[inspect edit]
+        end
+        
+        workbench :rovlem_progression do
+          view :materials, projection: :production do
+            dependency_graph
+            content_inspector
+            coverage_matrix
+            audit_panel
+            synchronize_selection
+          end
+        end
+      META
+    end
+
     def self.rovlem_progression_vocabulary
       Crucible.vocabulary do
         semantic :ingredient do
@@ -141,7 +332,7 @@ module Crucible
         end
         definition :item do
           property :display, :string
-          property :category, :symbol
+          property :category, :symbol, catalog: :category
           property :tier, :positive_count
         end
         definition :milestone do

@@ -4,7 +4,7 @@
     <div><div class="cw-brand"><%= render RetroUI::Rails::ButtonComponent.new(label: @project.name, variant: :link, size: :sm, html_options: {class: "cw-link"}, href: project_path(@project)) %> <span>/</span> <%= render RetroUI::Rails::ButtonComponent.new(label: "Revision history", variant: :link, size: :sm, html_options: {class: "cw-link"}, href: project_revisions_path(@project)) %></div>
       <h1>Revision <%= @revision.number %></h1></div>
     <% if @revision.id != @head.id %>
-      <%= form_with url: restore_project_revision_path(@project, @revision), method: :post, data: {turbo_confirm: "Restore this source and starting resources as a new revision?"} do %>
+      <%= form_with url: restore_project_revision_path(@project, @revision), method: :post, data: {turbo_confirm: "Restore this contract, source and starting resources as a new revision?"} do %>
         <%= hidden_field_tag :expected_revision_id, @head.id %>
         <%= render RetroUI::Rails::ButtonComponent.new(label: "Restore as new revision", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", type: "submit"}) %>
       <% end %>
@@ -16,6 +16,10 @@
     <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-source-panel"}) do %>
       <header class="cw-panel-head"><h2>Source</h2><span><%= @revision.source_digest.first(12) %></span></header>
       <pre class="cw-revision-source"><%= @revision.source %></pre>
+    <% end %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-source-panel"}) do %>
+      <header class="cw-panel-head"><h2>Meta-DSL</h2><span><%= @revision.meta_digest.first(12) %></span></header>
+      <pre class="cw-revision-source"><%= @revision.meta_source %></pre>
     <% end %>
     <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-seed-panel"}) do %>
       <header class="cw-panel-head"><h2>Starting resources</h2></header>
