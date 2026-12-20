@@ -345,8 +345,15 @@ class WorkbenchPreview
       graph = panel ? panel[:data] : document.workspace.dependency_graph(view[:projection]).graph_data
       [name, Crucible::Charts.graph(view[:projection], **graph)]
     end
+    # The language design lab previews its own component records. Keep the
+    # bootstrap grammar and AST command implementation authoritative.
+    editor_design = if @domain.schema[:name] == :meta_language && @domain.schema[:definitions].key?(:editor_component)
+      surfaces = Crucible::EditorComposition.project(document.workspace.records)
+      raise Crucible::Invalid, "Missing meta editor surface" unless surfaces.key?(:meta_editor)
+      surfaces
+    end
     {source: document.source, revision: document.revision, meta_source: @contract.source, meta_revision: @contract.revision,
      contract: @contract.schema, meta_editor: Crucible::MetaDocument.new(@contract.source).snapshot, category_catalog: @catalog_definition, seeds: seeds, snapshot: snapshot, definitions: creation_contract(document), categories: categories(document),
-     charts: charts}
+     charts: charts, editor_design: editor_design}
   end
 end

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 require_relative "source"
+require_relative "editor_composition"
 
 module Crucible
   # A normal Crucible domain and dataset describe the language used to author
@@ -37,9 +38,24 @@ module Crucible
           property :required, :boolean
           property :variadic, :boolean
         end
+        definition :editor_surface do
+          property :display, :string
+        end
+        definition :editor_component do
+          relationship :surface, target: :editor_surface, semantic: :requires
+          relationship :parent, target: :editor_component, required: false, semantic: :requires
+          property :position, :slot_index
+          property :widget, :symbol
+          property :binding, :symbol
+          property :visible, :symbol
+          property :command, :symbol, required: false
+          property :display, :string, required: false
+          property :submit, :string, required: false
+          property :confirmation, :string, required: false
+        end
         projection :language do
-          processes :declaration, :argument, :choice_provider
-          focus :context, :choice
+          processes :declaration, :argument, :choice_provider, :editor_component
+          focus :context, :choice, :editor_surface
         end
       end
       
@@ -1091,6 +1107,101 @@ module Crucible
         binding_scope :grammar_declaration
         source_scope :domain_definition
       end
+      editor_surface :meta_editor do
+        display "Meta-DSL editor"
+      end
+      editor_component :meta_root do
+        surface :meta_editor
+        position 0
+        widget :layout
+        binding :stack
+        visible :always
+      end
+      editor_component :meta_inspect do
+        surface :meta_editor
+        parent :meta_root
+        position 0
+        widget :action
+        binding :draft
+        visible :always
+        command :inspect
+        display "Inspect current draft"
+      end
+      editor_component :meta_stale do
+        surface :meta_editor
+        parent :meta_root
+        position 1
+        widget :message
+        binding :none
+        visible :stale
+        display "The source draft changed. Inspect it before applying structured edits."
+      end
+      editor_component :meta_body do
+        surface :meta_editor
+        parent :meta_root
+        position 2
+        widget :layout
+        binding :stack
+        visible :current
+      end
+      editor_component :meta_tree do
+        surface :meta_editor
+        parent :meta_body
+        position 0
+        widget :tree
+        binding :tree
+        visible :current
+        command :select
+        display "Workspace"
+      end
+      editor_component :meta_detail do
+        surface :meta_editor
+        parent :meta_body
+        position 1
+        widget :layout
+        binding :detail
+        visible :current
+      end
+      editor_component :meta_summary do
+        surface :meta_editor
+        parent :meta_detail
+        position 0
+        widget :summary
+        binding :selection
+        visible :selected
+      end
+      editor_component :meta_replace do
+        surface :meta_editor
+        parent :meta_detail
+        position 1
+        widget :form
+        binding :selection
+        visible :selected
+        command :replace
+        display "Apply to draft"
+      end
+      editor_component :meta_remove do
+        surface :meta_editor
+        parent :meta_detail
+        position 2
+        widget :action
+        binding :selection
+        visible :selected
+        command :remove
+        display "Remove declaration"
+        confirmation "Remove this declaration and its children from the draft?"
+      end
+      editor_component :meta_insert do
+        surface :meta_editor
+        parent :meta_detail
+        position 3
+        widget :picker
+        binding :children
+        visible :can_insert
+        command :insert
+        display "Add declaration"
+        submit "Insert declaration"
+      end
     DSL
 
     FORMATS = %i[symbol boolean number literal hash].freeze
@@ -1154,7 +1265,9 @@ module Crucible
         context[:declarations].transform_values { |declaration| declaration[:child] }
       end
       raise Invalid, "Meta-language description differs from compiler kernel" unless actual == expected
-      Crucible.freeze_tree({version: 1, contexts: contexts, choice_providers: providers})
+      surfaces = EditorComposition.project(records)
+      raise Invalid, "Missing meta editor surface" unless surfaces.key?(:meta_editor)
+      Crucible.freeze_tree({version: 1, contexts: contexts, choice_providers: providers, surfaces: surfaces})
     end
   end
 end

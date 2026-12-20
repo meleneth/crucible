@@ -149,3 +149,5 @@ a.cw-button { text-decoration: none; }
 .cw-meta-node button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 .cw-meta-node button[aria-pressed="true"] { font-weight: 700; text-decoration: underline; }
 .cw-meta-detail { display: grid; gap: 10px; padding-top: 12px; }
+
+.cw-editor-stack { display: grid; gap: 10px; }

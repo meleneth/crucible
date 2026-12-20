@@ -365,3 +365,59 @@ test("meta choices are revision-local, scoped, and preserve unsupported draft li
     globalThis.Option = previousOption
   }
 })
+
+test("authored editor composition controls order, visibility and revision-local command bindings", () => {
+  const {view, meta} = setup()
+  const spec = {token: "domain", positional: [], keywords: [], child: "domain"}
+  const node = {path: [0], token: "domain", context: "root", line: 1, arguments: [":demo"], children: []}
+  view.metaEditor = {source: "meta", tree: [node],
+    language: {contexts: {root: {declarations: {domain: spec}}, domain: {declarations: {definition: {token: "definition"}}}}}}
+  view.metaPath = [0]
+  const calls = []
+  view.metaAction = op => calls.push(op)
+  const previousDocument = globalThis.document
+  const element = tag => ({tag, children: [], append(...children) {this.children.push(...children)}, setAttribute() {}})
+  globalThis.document = {createElement: element}
+  view.button = (label, click) => ({label, click})
+  view.metaForm = (parent, spec, node, submit, label) => parent.append({label, submit})
+  try {
+    const root = {widget: "layout", visible: "always", binding: "stack", children: [
+      {widget: "form", binding: "selection", command: "replace", visible: "selected", display: "Custom apply"},
+      {widget: "action", binding: "draft", command: "inspect", visible: "stale", display: "Custom inspect"},
+      {widget: "message", binding: "none", visible: "current", display: "Current draft"}
+    ]}
+    const parent = element("div")
+    view.renderEditorComposition(parent, root, view.metaEditorEnvironment(true))
+    const active = parent.children[0].children
+    assert.equal(active.length, 2)
+    assert.equal(active[0].label, "Custom apply")
+    assert.equal(active[1].textContent, "Current draft")
+    active[0].submit({arguments: [":renamed"], keywords: {}, path: [9], kind: "remove"})
+    assert.deepEqual(calls[0], {kind: "replace", path: [0], arguments: [":renamed"], keywords: {}})
+    const stale = element("div")
+    view.renderEditorComposition(stale, root, view.metaEditorEnvironment(false))
+    assert.deepEqual(stale.children[0].children.map(item => item.label), ["Custom inspect"])
+    stale.children[0].children[0].click()
+    assert.equal(calls[1], undefined)
+    assert.deepEqual(view.metaEditorEnvironment(true).bindings.children.choices, [{token: "definition"}])
+  } finally {globalThis.document = previousDocument}
+})
+
+test("the design lab renders its authored surface rather than the bootstrap surface", () => {
+  const {view, meta} = setup()
+  const canonical = {widget: "message", binding: "none", visible: "always", display: "Bootstrap"}
+  const authored = {...canonical, display: "Authored lab surface"}
+  meta.value = "draft"
+  view.targets.metaEditor = {replaceChildren() {}}
+  view.data = {...fixture(), meta_editor: {source: "draft", tree: [],
+    language: {contexts: {root: {declarations: {}}}, surfaces: {meta_editor: canonical}}},
+    editor_design: {meta_editor: authored}}
+  const seen = []
+  view.renderEditorComposition = (_, surface, environment) => seen.push([surface, environment.visibility.current])
+  view.renderMetaEditor()
+  assert.deepEqual(seen, [[authored, true]])
+  view.data.editor_design = null
+  meta.value = "new, uninspected draft"
+  view.renderMetaEditor()
+  assert.deepEqual(seen[1], [canonical, false])
+})

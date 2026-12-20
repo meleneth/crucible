@@ -71,8 +71,7 @@ supported.
 Required and optional single/collection relationships can be supplied during
 record creation, with typed target selectors and edge attribute controls.
 Optional fields can be inserted or removed where their declaration has
-unambiguous standalone source lines. Meta-DSL text authoring is implemented; structured meta-DSL AST edits and
-migration generation remain open. Source and record size limits still apply.
+unambiguous standalone source lines. Meta-DSL text and structured AST authoring are implemented; migration generation remains open. Source and record size limits still apply.
 
 The pre-contract schema is intentionally not backward-compatible. The
 migration requires an empty project_revisions table; reset the disposable
@@ -118,8 +117,7 @@ both documents atomically. No new persistence tables are needed.
 
 Current editor primitives support symbols, boolean choices, numeric
 literals, general Ruby literals, maps, variadic arguments and optional
-keywords. Cross-reference-aware choice providers and nested map/list
-editors remain future affordances. The structured tree is limited to
+keywords, cross-reference-aware choice providers and nested map/list editors. The structured tree is limited to
 1024 declarations within the existing meta-source byte limit.
 
 ### Editor choice providers and literal shapes
@@ -138,3 +136,41 @@ The same revision-local AST projection includes recursive list/map/literal
 shapes for structural editing, and the browser submits literal source
 through the existing Prism validation path. No Ruby expressions are evaluated
 in the browser or during structured edits.
+
+### Authored editor composition
+
+The language-design domain defines `editor_surface` and `editor_component`.
+A surface has one root layout; each component supplies its parent, sibling
+position, primitive widget, binding, visibility condition, and optional
+command and display text. Forms and pickers bind to the selected declaration
+or its child context; actions bind to the current draft or selection.
+
+For example, in the language-design project's DSL:
+
+    editor_component :meta_inspect do
+      surface :meta_editor
+      parent :meta_root
+      position 0
+      widget :action
+      binding :draft
+      visible :always
+      command :inspect
+      display "Inspect current draft"
+    end
+
+`EditorComposition` compiles these ordinary records into a frozen component
+tree (bounded depth and count, unique sibling positions, no cycles or
+cross-surface parents). A closed primitive/binding/command ABI prevents
+arbitrary handlers. Removal actions require confirmation. The browser renders
+the projected tree using the existing RetroUI widget templates and resolves
+bindings against the current revision-local selection. It never evaluates
+authored expressions or lets a submitted form override its command or path.
+
+In the Meta-language design starter, changing these records updates the
+Meta-DSL tab's layout on valid draft preview, and saving persists the design
+as ordinary project DSL. Invalid compositions fail validation. This is a
+local preview of the authored surface, not a global replacement of the
+trusted bootstrap language. The bootstrap grammar/slot catalog and AST
+operations remain unchanged until a reviewed promotion. Other workbench
+panels still use their existing compiled view contract; general-purpose
+component bindings for project records and analysis are a subsequent step.

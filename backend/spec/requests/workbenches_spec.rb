@@ -369,6 +369,25 @@ RSpec.describe "Persistent project workbench", type: :request do
     submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
   end
 
+  it "previews and persists the language lab's authored editor composition" do
+    project = create_project(name: "Language design", starter: "meta_language")
+    first = head(project)
+    surface = first.fetch("editor_design").fetch("meta_editor")
+    expect(surface).to eq(first.dig("meta_editor", "language", "surfaces", "meta_editor"))
+    source = first.fetch("source").sub('display "Inspect current draft"', 'display "Parse my draft"')
+    post "/projects/#{project.id}/save_source", params: {source: source, seeds: [],
+      expected_revision_id: first.fetch("revision_id")}, as: :json
+    expect(response).to have_http_status(:ok)
+    updated = head(project)
+    expect(updated.dig("editor_design", "meta_editor", "children", 0, "display")).to eq("Parse my draft")
+    expect(updated.dig("meta_editor", "language", "surfaces", "meta_editor", "children", 0, "display")).to eq("Inspect current draft")
+    invalid = source.sub("command :inspect", "command :eval")
+    post "/projects/#{project.id}/save_source", params: {source: invalid, seeds: [],
+      expected_revision_id: updated.fetch("revision_id")}, as: :json
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(project.revisions.count).to eq(2)
+  end
+
   it "transforms a meta draft without persisting and permits incomplete contracts" do
     project = create_project
     first = head(project)

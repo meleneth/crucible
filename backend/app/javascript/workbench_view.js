@@ -558,62 +558,108 @@ export class WorkbenchView {
     })
     container.append(form)
   }
+  // A component plan contains only the validated editor primitive ABI.
+  // Bindings resolve against this revision-local environment, never arbitrary
+  // objects, DOM selectors or executable callbacks supplied by authored data.
+  metaEditorEnvironment(current) {
+    const node = current ? this.metaNode(this.metaPath) : null
+    if (current && this.metaPath.length && !node) this.metaPath = []
+    const language = current ? this.metaEditor.language.contexts : {}
+    const spec = node ? language[node.context].declarations[node.token] : null
+    const childContext = current ? (node ? spec.child : "root") : null
+    const path = [...this.metaPath]
+    return {
+      visibility: {always: true, current, stale: !current, selected: !!node, can_insert: !!childContext},
+      bindings: {
+        draft: {},
+        tree: current ? {nodes: this.metaEditor.tree, path} : null,
+        selection: node ? {node, spec, path} : null,
+        children: childContext ? {choices: Object.values(language[childContext].declarations), path} : null
+      },
+      commands: {
+        inspect: () => this.metaAction(),
+        select: (_, selected) => { this.metaPath = selected; this.renderMetaEditor() },
+        replace: (binding, values) => this.metaAction({arguments: values.arguments, keywords: values.keywords, kind: "replace", path: binding.path}),
+        remove: binding => this.metaAction({kind: "remove", path: binding.path}),
+        insert: (binding, values) => this.metaAction({arguments: values.arguments, keywords: values.keywords, token: values.token, kind: "insert", path: binding.path})
+      }
+    }
+  }
+  renderEditorComposition(container, component, environment) {
+    if (environment.visibility[component.visible] !== true) return
+    const data = environment.bindings[component.binding]
+    const invoke = values => environment.commands[component.command]?.(data, values)
+    switch (component.widget) {
+      case "layout": {
+        const group = html("div", undefined, component.binding === "detail" ? "cw-meta-detail" : "cw-editor-stack")
+        for (const child of component.children) this.renderEditorComposition(group, child, environment)
+        container.append(group)
+        break
+      }
+      case "message":
+        container.append(html("p", component.display, "cw-muted"))
+        break
+      case "action":
+        if (data) container.append(this.button(component.display, () => {
+          if (!component.confirmation || window.confirm(component.confirmation)) invoke()
+        }, component.command === "remove" ? "cw-button cw-danger" : "cw-button"))
+        break
+      case "tree":
+        if (data) this.renderEditorTree(container, component, data, invoke)
+        break
+      case "summary":
+        if (data) container.append(html("h3", component.display || title(data.node.token)),
+          html("p", "Line " + data.node.line, "cw-muted"))
+        break
+      case "form":
+        if (data) this.metaForm(container, data.spec, data.node, invoke, component.display, data.path)
+        break
+      case "picker":
+        if (data) this.renderEditorPicker(container, component, data, invoke)
+        break
+    }
+  }
+  renderEditorTree(container, component, data, choose) {
+    const tree = html("div", undefined, "cw-meta-tree")
+    const root = this.button(component.display, () => choose([]), "cw-link")
+    root.setAttribute("aria-pressed", String(!data.path.length))
+    tree.append(root)
+    const visit = (nodes, parent) => {
+      for (const node of nodes) {
+        const group = html("div", undefined, "cw-meta-node")
+        const caption = node.token + (node.arguments.length ? " " + node.arguments.join(", ") : "")
+        const button = this.button(caption, () => choose(node.path), "cw-link")
+        button.setAttribute("aria-pressed", String(same(node.path, data.path)))
+        group.append(button)
+        if (node.children.length) visit(node.children, group)
+        parent.append(group)
+      }
+    }
+    visit(data.nodes, tree); container.append(tree)
+  }
+  renderEditorPicker(container, component, data, submit) {
+    const select = this.widget("select")
+    select.setAttribute("aria-label", component.display)
+    data.choices.forEach(spec => select.append(new Option(title(spec.token), spec.token)))
+    const fields = html("div")
+    const render = () => {
+      fields.replaceChildren()
+      const kind = data.choices.find(spec => spec.token === select.value)
+      if (kind) this.metaForm(fields, kind, null, values => submit({token: kind.token, ...values}), component.submit, data.path)
+    }
+    container.append(html("h3", component.display), select, fields)
+    select.addEventListener("change", render); render()
+  }
   renderMetaEditor() {
     const el = this.targets.metaEditor
     if (!el) return
     const projected = this.projection?.meta_editor
     if (projected?.source === this.targets.metaSource.value) this.metaEditor = projected
+    const current = !!this.metaEditor && this.metaEditor.source === this.targets.metaSource.value
+    const surface = this.projection?.editor_design?.meta_editor ??
+      this.metaEditor?.language.surfaces.meta_editor ?? projected?.language.surfaces.meta_editor
     el.replaceChildren()
-    const refresh = this.button("Inspect current draft", () => this.metaAction(), "cw-button")
-    el.append(refresh)
-    if (!this.metaEditor || this.metaEditor.source !== this.targets.metaSource.value) {
-      el.append(html("p", "The source draft changed. Inspect it before applying structured edits.", "cw-muted"))
-      return
-    }
-    const language = this.metaEditor.language.contexts
-    const tree = html("div", undefined, "cw-meta-tree")
-    const choose = path => { this.metaPath = path; this.renderMetaEditor() }
-    tree.append(this.button("Workspace", () => choose([]), "cw-link"))
-    const visit = (nodes, container) => {
-      for (const node of nodes) {
-        const group = html("div", undefined, "cw-meta-node")
-        const caption = node.token + (node.arguments.length ? " " + node.arguments.join(", ") : "")
-        const button = this.button(caption, () => choose(node.path), "cw-link")
-        button.setAttribute("aria-pressed", String(same(node.path, this.metaPath)))
-        group.append(button)
-        if (node.children.length) visit(node.children, group)
-        container.append(group)
-      }
-    }
-    visit(this.metaEditor.tree, tree); el.append(tree)
-    let node = this.metaNode(this.metaPath)
-    if (this.metaPath.length && !node) {this.metaPath = []; node = null}
-    const detail = html("div", undefined, "cw-meta-detail")
-    let childContext = "root"
-    if (node) {
-      const spec = language[node.context].declarations[node.token]
-      childContext = spec.child
-      detail.append(html("h3", title(node.token)), html("p", "Line " + node.line, "cw-muted"))
-      this.metaForm(detail, spec, node, values => this.metaAction({kind: "replace", path: node.path, ...values}), "Apply to draft")
-      detail.append(this.button("Remove declaration", () => {
-        if (window.confirm("Remove this declaration and its children from the draft?")) this.metaAction({kind: "remove", path: node.path})
-      }, "cw-button cw-danger"))
-    }
-    if (childContext) {
-      const choices = Object.values(language[childContext].declarations)
-      const select = this.widget("select")
-      select.setAttribute("aria-label", "New declaration kind")
-      choices.forEach(spec => select.append(new Option(title(spec.token), spec.token)))
-      const fields = html("div")
-      const render = () => {
-        fields.replaceChildren()
-        const kind = choices.find(spec => spec.token === select.value)
-        if (kind) this.metaForm(fields, kind, null, values => this.metaAction({kind: "insert", path: this.metaPath, token: kind.token, ...values}), "Insert declaration", this.metaPath)
-      }
-      detail.append(html("h3", "Add declaration"), select, fields)
-      select.addEventListener("change", render); render()
-    }
-    el.append(detail)
+    if (surface) this.renderEditorComposition(el, surface, this.metaEditorEnvironment(current))
   }
   renderMetaSummary() {
     const el = this.targets.metaSummary
