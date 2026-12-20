@@ -23,6 +23,13 @@ module CrucibleFrontend
         derive(:coverage, from: [:candidate]) { |candidate| [Projection.panels(candidate, :coverage_matrix), Projection.all_content(candidate)] }
         derive(:audit, from: [:candidate]) { |candidate| [Projection.panels(candidate, :audit_panel), Projection.all_content(candidate)] }
         derive(:seed_rows, from: [:candidate]) { |candidate| [candidate[:seeds], Projection.all_content(candidate)] }
+        derive(:project_surface, from: [:candidate]) do |candidate|
+          surfaces = Projection.views(candidate).transform_values do |view|
+            [view[:surface], view[:queries], view[:inspectors], view[:panels], view[:analysis]] if view[:surface]
+          end
+          [surfaces, candidate[:charts], candidate[:definitions], candidate[:categories], candidate[:category_catalog], candidate[:seeds]]
+        end
+        region :project_surface, depends_on: [:project_surface]
         region :content, depends_on: [:content]
         region :categories, depends_on: [:categories]
         region :create, depends_on: [:create]

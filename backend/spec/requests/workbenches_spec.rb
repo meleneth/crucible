@@ -369,6 +369,23 @@ RSpec.describe "Persistent project workbench", type: :request do
     submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
   end
 
+  it "reprojects and persists a named query without rewriting project records" do
+    project = create_project
+    first = head(project)
+    result = first.dig("snapshot", "views", "materials", "queries", "material_catalog")
+    expect(result.fetch("count")).to be > 0
+    meta = first.fetch("meta_source").sub("query :material_catalog, from: :item do",
+      "query :material_catalog, from: :item do\n      where :tier, :gte, 999")
+    post "/projects/#{project.id}/save_source", params: {source: first.fetch("source"), meta_source: meta,
+      seeds: first.fetch("seeds"), expected_revision_id: first.fetch("revision_id")}, as: :json
+    expect(response).to have_http_status(:ok)
+    updated = head(project)
+    expect(updated.dig("snapshot", "views", "materials", "queries", "material_catalog", "count")).to eq(0)
+    expect(updated.dig("snapshot", "views", "materials", "queries", "missing_sources", "count")).to eq(0)
+    expect(updated.fetch("source")).to eq(first.fetch("source"))
+    expect(project.revisions.count).to eq(2)
+  end
+
   it "projects and persists authored project design surfaces with normal revision locking" do
     project = create_project
     first = head(project)

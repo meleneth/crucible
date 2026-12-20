@@ -156,3 +156,5 @@ a.cw-button { text-decoration: none; }
 .cw-surface-card { min-width: 0; }
 .cw-surface-heading { padding: 8px 12px; border-bottom: 2px solid var(--cw-border); }
 .cw-surface-body { padding: 12px; min-width: 0; }
+
+.cw-query-count { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }

@@ -318,7 +318,7 @@ export class WorkbenchView {
     this.viewName = name
     this.selected = this.viewSelections.get(name) ?? null
     this.reconcileView()
-    this.render("projection", ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds"])
+    this.render("projection", ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds", "project_surface"])
   }
   renderAnalysisLayout() {
     const selector = this.targets.viewSelector
@@ -360,19 +360,22 @@ export class WorkbenchView {
       if (this.root.dataset) this.root.dataset.reactivity = "fallback"
       console.warn("Carbn invalidation failed; using direct renderer", error)
     }
-    regions ??= ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds"]
+    regions ??= ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds", "project_surface"]
     if (signal === "projection") {
       const previousView = this.viewName
       this.reconcileView()
       const nextLayout = key([this.viewName, this.view.panels && Object.entries(this.view.panels).map(([name, panel]) => [name, panel.kind]), this.view.shared_selection])
-      if (previousView !== this.viewName || this.layoutKey !== nextLayout) regions = ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds"]
+      if (previousView !== this.viewName || this.layoutKey !== nextLayout) regions = ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds", "project_surface"]
       this.layoutKey = nextLayout
       this.renderMetaSummary()
       this.renderMetaEditor()
       this.renderAnalysisLayout()
     }
-    for (const region of regions) this["render" + region[0].toUpperCase() + region.slice(1)]()
-    this.renderProjectSurface()
+    for (const region of regions) {
+      if (region === "project_surface") this.renderProjectSurface()
+      else this["render" + region[0].toUpperCase() + region.slice(1)]()
+    }
+    if (this.targets.projectSurface && this.surfaceCurrent !== this.projectSurfaceCurrent()) this.renderProjectSurface()
   }
   async metaAction(operation) {
     if (!this.data || this.busy || this.disposed) return
@@ -591,7 +594,7 @@ export class WorkbenchView {
   }
   renderEditorComposition(container, component, environment) {
     if (environment.visibility[component.visible] !== true) return
-    const data = environment.bindings[component.binding]
+    const data = component.binding === "query" ? environment.queries?.[component.query] : environment.bindings[component.binding]
     const invoke = values => environment.commands[component.command]?.(data, values)
     switch (component.widget) {
       case "layout": {
@@ -679,7 +682,9 @@ export class WorkbenchView {
       same(this.draftProjection?.seeds, this.pendingSeeds ?? this.data.seeds))
   }
   projectEditorEnvironment() {
-    const record = this.view.inspectors?.find(entry => same(entry.id, this.selected))?.data
+    const inspectors = this.view.inspectors || []
+    const byId = new Map(inspectors.map(entry => [key(entry.id), entry]))
+    const record = byId.get(key(this.selected))?.data
     const current = this.projectSurfaceCurrent()
     const card = (container, component, render) => {
       const shell = this.widget("card")
@@ -699,10 +704,19 @@ export class WorkbenchView {
       visibility: {always: true, selected: !!record, current, stale: !current},
       bindings: {records: this.view.inspectors || [], definitions: this.projection.definitions || [], record,
         graph: this.chart, coverage: this.panel("coverage_matrix"), audit: this.panel("audit_panel"), seeds: this.pendingSeeds ?? this.data.seeds, categories: this.projection.categories || []},
+      queries: this.view.queries || {},
       commands: {select: (_, id) => this.select(id)},
       renderers: {
-        record_list: (container, component, entries, select) => card(container, component, el =>
-          this.renderContent(el, null, entries.filter(entry => !component.definition || entry.id[0] === component.definition), this.surfaceState(component), select)),
+        record_list: (container, component, data, select) => card(container, component, el => {
+          const entries = component.binding === "query"
+            ? (data?.rows || []).map(row => byId.get(key(row.id))).filter(Boolean)
+            : data || []
+          this.renderContent(el, null, entries.filter(entry => !component.definition || entry.id[0] === component.definition), this.surfaceState(component), select, component.binding === "query")
+        }),
+        query_table: (container, component, result, select) => card(container, component, el => this.renderQueryTable(el, result, select)),
+        query_count: (container, component, result) => card(container, component, el =>
+          el.append(html("p", result ? String(result.count) : "—", "cw-query-count"))),
+        query_groups: (container, component, result) => card(container, component, el => this.renderQueryGroups(el, result)),
         record_create: (container, component, definitions) => card(container, component, el =>
           this.renderCreate(el, definitions.filter(def => !component.definition || def.name === component.definition), this.surfaceState(component))),
         record_inspector: (container, component, data) => recordCard(container, component, data, (el, record) => this.renderInspector(el, record)),
@@ -724,6 +738,42 @@ export class WorkbenchView {
         category_editor: (container, component) => card(container, component, el => this.renderCategories(el))
       }
     }
+  }
+  queryValue(value) {
+    return value === null || value === undefined ? "Not supplied" : String(value)
+  }
+  renderQueryTable(el, result, select) {
+    if (!result) { el.append(html("p", "Query result unavailable.", "cw-muted")); return }
+    el.classList.add("cw-table-scroll")
+    const table = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
+    for (const label of ["Record", ...result.columns.map(column => column.label)]) tr.append(this.tablePart("th", label))
+    head.append(tr); table.append(head)
+    const body = this.tablePart("tbody")
+    for (const row of result.rows) {
+      const tr = this.tablePart("tr")
+      if (same(row.id, this.selected)) tr.classList.add("cw-selected-row")
+      const label = this.tablePart("td")
+      label.append(this.button(this.label(row.id), () => select(row.id))); tr.append(label)
+      for (const value of row.values) tr.append(this.tablePart("td", this.queryValue(value)))
+      body.append(tr)
+    }
+    table.append(body)
+    el.append(html("p", result.count + " records", "cw-muted"), table)
+    if (!result.rows.length) el.append(html("p", "No matching records.", "cw-muted"))
+  }
+  renderQueryGroups(el, result) {
+    if (!result) { el.append(html("p", "Query result unavailable.", "cw-muted")); return }
+    const table = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
+    tr.append(this.tablePart("th", title(result.group_by)), this.tablePart("th", "Count"))
+    head.append(tr); table.append(head)
+    const body = this.tablePart("tbody")
+    for (const group of result.groups || []) {
+      const row = this.tablePart("tr")
+      row.append(this.tablePart("td", this.queryValue(group.value)), this.tablePart("td", String(group.count)))
+      body.append(row)
+    }
+    table.append(body); el.append(table)
+    if (!result.groups?.length) el.append(html("p", "No matching records.", "cw-muted"))
   }
   renderProjectSurface() {
     const el = this.targets.projectSurface
@@ -756,8 +806,8 @@ export class WorkbenchView {
       for (const name of names) el.append(html("p", title(name)))
     }
   }
-  renderContent(el = this.targets.content, summary = this.targets.contentSummary, entries = this.view.inspectors || [], state = this, select = id => this.select(id)) {
-    entries = entries.filter(entry => entry.id[0] !== this.projection.category_catalog)
+  renderContent(el = this.targets.content, summary = this.targets.contentSummary, entries = this.view.inspectors || [], state = this, select = id => this.select(id), includeCatalog = false) {
+    if (!includeCatalog) entries = entries.filter(entry => entry.id[0] !== this.projection.category_catalog)
     const search = this.widget("input", undefined, "cw-content-search")
     search.type = "search"; search.placeholder = "Filter records"; search.value = state.contentFilter
     search.setAttribute("aria-label", "Filter content")

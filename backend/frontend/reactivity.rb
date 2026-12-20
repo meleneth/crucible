@@ -16,6 +16,7 @@ module CrucibleFrontend
       region :coverage, depends_on: %i[projection selection]
       region :audit, depends_on: [:projection]
       region :seeds, depends_on: %i[projection selection]
+      region :project_surface, depends_on: %i[projection selection]
     end
 
     def initialize

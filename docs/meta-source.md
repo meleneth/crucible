@@ -236,3 +236,77 @@ surfaces. The language-design dataset now also describes the surface grammar
 and choice providers, making new layouts editable through the structured
 Meta-DSL editor. The bounded preview record limit is 256, accommodating the
 expanded bootstrapped dataset.
+
+## Named queries and derived bindings
+
+A view may declare named queries over one record definition or over another
+query in the same view. All results are computed by the shared Ruby projection
+engine against the same immutable workspace revision and seed-sensitive
+dependency report. There is no JavaScript predicate evaluator, SQL, or authored
+Ruby execution.
+
+    query :materials, from: :item do
+      where :tier, :gte, 2
+      column :tier
+      column :category
+      metric :progression_state, label: "Acquisition"
+      order_by :tier
+      group_by :category
+    end
+
+    query :missing_sources, based_on: :materials do
+      audit :missing_producers
+      metric :downstream, label: "Downstream records"
+      order_by :downstream, metric: true, direction: :desc
+    end
+
+    surface do
+      layout :report, binding: :columns do
+        component :missing, widget: :query_table, binding: :query,
+          query: :missing_sources, command: :select
+        component :total, widget: :query_count, binding: :query,
+          query: :missing_sources
+        component :categories, widget: :query_groups, binding: :query,
+          query: :materials
+      end
+    end
+
+- Exactly one of `from` (record definition) or `based_on` (query identity).
+  A derived query starts from the parent's matching identities; it declares
+  its own columns, grouping and ordering. Forward references are allowed;
+  unknown references and cycles are rejected.
+- `where field, operator, value` filters typed properties. Operators:
+  `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `contains` (strings only),
+  `present`, `missing` (no value). Missing values do not satisfy comparisons,
+  including inequality. Predicates and audit clauses are combined with AND.
+  Thresholds are checked against the property's base type, not its value bounds.
+- `where_metric`, `metric` and `order_by ..., metric: true` use typed
+  analytical fields: incoming/outgoing/upstream/downstream counts,
+  unconnected peer count, progression state, blocked requirement-group count
+  (processes), and producer count (entities). Metrics outside their applicable
+  projection or record kind are absent, not zero.
+- `audit` filters by membership in reachable, unreachable, missing_producers,
+  unused_products, unconnected, blocked_processes, or blocked_cycles.
+- `column` and `metric` project ordered typed columns with optional labels.
+  Rows always carry their original typed identity; ordering ties are resolved
+  by identity and missing values sort last, even descending.
+- `group_by` groups one property and produces counts; absent values are a
+  separate group. Query counts, groups and ordered rows are calculated in Ruby.
+  A query-bound record_list also respects the projected row order.
+- Query widgets select ordinary records using their typed identities and share
+  the existing selection and editing paths. A query cannot mutate records.
+  Query names are scoped to a view; a groups widget requires a grouped query.
+
+The structured Meta-DSL editor derives field suggestions from a query's source
+definition, following based_on references inside the same view. Its named
+query dropdown is also view-scoped. Ruby validates the actual type, operator,
+metric, and binding compatibility.
+
+The Rovlem Design surface demonstrates a material catalog, acquisition state,
+category counts, missing source priorities, and blocked production actions.
+Carbn invalidates the custom surface independently when its query outputs or
+layout change; an unchanged source-only comment does not refresh it.
+Queries are bounded to 32 per view and 16 predicates, audit terms, columns and
+sort keys per query. The general source and record limits still apply; the
+self-describing language-design lab has a separate 512-record bound because
+its expanded bootstrap dataset contains 298 records.

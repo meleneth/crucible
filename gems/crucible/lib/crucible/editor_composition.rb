@@ -20,7 +20,10 @@ module Crucible
     PROJECT_PRIMITIVES = {
       layout: [[:stack, nil], [:detail, nil], [:columns, nil]],
       message: [[:none, nil]],
-      record_list: [[:records, :select]],
+      record_list: [[:records, :select], [:query, :select]],
+      query_table: [[:query, :select]],
+      query_count: [[:query, nil]],
+      query_groups: [[:query, nil]],
       record_create: [[:definitions, :create]],
       record_inspector: [[:record, :edit_record]],
       record_properties: [[:record, :edit_properties]],
@@ -47,6 +50,13 @@ module Crucible
         unless surfaces.key?(fields[:surface]) && primitives.fetch(fields[:widget], []).include?([fields[:binding], fields[:command]]) &&
                CONDITIONS.include?(fields[:visible]) && fields[:position].is_a?(Integer) && fields[:position] >= 0
           raise Invalid, "Invalid editor component #{id}: widget, binding, command or visibility"
+        end
+        if fields[:binding] == :query
+          unless profile == :project && fields[:query].is_a?(Symbol) && !fields.key?(:definition)
+            raise Invalid, "Query binding requires a named query and no definition filter"
+          end
+        elsif fields.key?(:query)
+          raise Invalid, "Query requires query binding"
         end
         if fields.key?(:definition)
           unless profile == :project && FILTERABLE.include?(fields[:widget]) && domain.schema[:definitions].key?(fields[:definition])
@@ -95,7 +105,7 @@ module Crucible
           positions = children.map { |_, child| child[:position] }
           raise Invalid, "Duplicate editor sibling positions" unless positions.uniq == positions
           ordered = children.sort_by { |_, child| child[:position] }
-          fields.slice(:widget, :binding, :command, :visible, :display, :submit, :confirmation, :definition).merge(
+          fields.slice(:widget, :binding, :command, :visible, :display, :submit, :confirmation, :definition, :query).merge(
             id: component_id, children: ordered.map { |child| visit.call(child, depth + 1) })
         end
         root = visit.call(roots.first, 0)

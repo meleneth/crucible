@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "editor_composition"
+require_relative "query"
 
 module Crucible
   # Trusted presentation contracts over existing semantic projections. The
@@ -45,6 +46,7 @@ module Crucible
       @domain = domain
       @projection = projection.to_sym
       @panels = {}
+      @queries = {}
       @shared = false
     end
 
@@ -60,6 +62,14 @@ module Crucible
       @shared = true
     end
 
+    def query(name, from: nil, based_on: nil, &block)
+      Query.identifier!(name)
+      raise Invalid, "Duplicate query #{name}" if @queries.key?(name)
+      builder = Query::Builder.new(from: from, based_on: based_on)
+      builder.instance_eval(&block)
+      @queries[name] = builder.compile
+    end
+
     def surface(&block)
       raise Invalid, "Duplicate workbench surface" if @surface
       builder = ProjectSurfaceBuilder.new
@@ -68,12 +78,19 @@ module Crucible
     end
 
     def compile
+      queries = Query.compile(@queries, @domain)
       if @surface
         # A composed analytical widget declares its own data requirement.
         # Preserve specifically named panels when both spellings are used.
         requested = []
         visit = lambda do |node|
           widget = node[:widget]
+          if node[:query]
+            query = queries.fetch(node[:query]) { raise Invalid, "Unknown surface query #{node[:query]}" }
+            if widget == :query_groups && !query[:group_by]
+              raise Invalid, "Query groups widget requires group_by"
+            end
+          end
           requested << widget if PANEL_KINDS.include?(widget)
           requested << :content_inspector if widget == :record_inspector
           node[:children].each { |child| visit.call(child) }
@@ -89,7 +106,7 @@ module Crucible
       if @shared && @panels.size < 2 && !@surface
         raise Invalid, "Shared selection needs multiple panels"
       end
-      Crucible.freeze_tree({projection: @projection, panels: @panels, shared_selection: @shared, surface: @surface})
+      Crucible.freeze_tree({projection: @projection, panels: @panels, shared_selection: @shared, surface: @surface, queries: queries})
     end
   end
 
@@ -107,9 +124,9 @@ module Crucible
       self.class.new(@records, id).instance_eval(&block)
     end
 
-    def component(name, widget:, binding:, command: nil, visible: :always, display: nil, definition: nil)
+    def component(name, widget:, binding:, command: nil, visible: :always, display: nil, definition: nil, query: nil)
       raise Invalid, "Use layout for containers" if widget == :layout
-      add(name, widget: widget, binding: binding, command: command, visible: visible, display: display, definition: definition)
+      add(name, widget: widget, binding: binding, command: command, visible: visible, display: display, definition: definition, query: query)
     end
 
     def compile(domain)
@@ -182,7 +199,7 @@ module Crucible
           [id, state]
         end
         view = {projection: definition[:projection], selected: selected,
-                shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels, surface: definition[:surface]}
+                shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels, surface: definition[:surface], queries: Query.evaluate(definition[:queries], graph, report)}
         if catalog
           # The authoring inspector is available independently of analysis panel layout.
           view[:analysis] = report[:audit].merge(ignored_seeds: ignored)

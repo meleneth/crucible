@@ -27,6 +27,9 @@ module Crucible
           relationship :literals, target: :choice, many: true, required: false, semantic: :requires
           relationship :binding_scope, target: :declaration, required: false
           relationship :source_scope, target: :declaration, required: false
+          property :binding_keyword, :symbol, required: false
+          property :follow_keyword, :symbol, required: false
+          relationship :follow_scope, target: :declaration, required: false
         end
         definition :argument do
           relationship :provider, target: :choice_provider, required: false, semantic: :requires
@@ -1446,7 +1449,7 @@ module Crucible
         value :starting_resources
       end
       choice_provider :project_widgets do
-        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor]
+        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups]
       end
       choice :none do
         value :none
@@ -1473,7 +1476,7 @@ module Crucible
         value :seeds
       end
       choice_provider :project_bindings do
-        literals [:none, :records, :definitions, :record, :graph, :coverage, :audit, :seeds, :categories]
+        literals [:none, :records, :definitions, :record, :graph, :coverage, :audit, :seeds, :categories, :query]
       end
       choice :select do
         value :select
@@ -1505,6 +1508,350 @@ module Crucible
       choice :edit_categories do
         value :edit_categories
       end
+      context :query do
+        display "Derived query"
+      end
+      declaration :view_query do
+        scope :view
+        token :query
+        child_scope :query
+      end
+      argument :view_query_positional_name do
+        declaration :view_query
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :view_query_keyword_from do
+        declaration :view_query
+        token :from
+        placement :keyword
+        format :symbol
+        position 1
+        required false
+        variadic false
+        provider :definitions
+      end
+      argument :view_query_keyword_based_on do
+        declaration :view_query
+        token :based_on
+        placement :keyword
+        format :symbol
+        position 2
+        required false
+        variadic false
+        provider :view_queries
+      end
+      declaration :query_where do
+        scope :query
+        token :where
+      end
+      argument :query_where_positional_field do
+        declaration :query_where
+        token :field
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+        provider :query_fields
+      end
+      argument :query_where_positional_operator do
+        declaration :query_where
+        token :operator
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+        provider :query_operators
+      end
+      argument :query_where_positional_value do
+        declaration :query_where
+        token :value
+        placement :positional
+        format :literal
+        position 2
+        required false
+        variadic false
+      end
+      declaration :query_where_metric do
+        scope :query
+        token :where_metric
+      end
+      argument :query_where_metric_positional_field do
+        declaration :query_where_metric
+        token :field
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+        provider :query_metrics
+      end
+      argument :query_where_metric_positional_operator do
+        declaration :query_where_metric
+        token :operator
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+        provider :query_operators
+      end
+      argument :query_where_metric_positional_value do
+        declaration :query_where_metric
+        token :value
+        placement :positional
+        format :literal
+        position 2
+        required false
+        variadic false
+      end
+      declaration :query_audit do
+        scope :query
+        token :audit
+      end
+      argument :query_audit_positional_flag do
+        declaration :query_audit
+        token :flag
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+        provider :query_audits
+      end
+      declaration :query_column do
+        scope :query
+        token :column
+      end
+      argument :query_column_positional_field do
+        declaration :query_column
+        token :field
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+        provider :query_fields
+      end
+      argument :query_column_keyword_label do
+        declaration :query_column
+        token :label
+        placement :keyword
+        format :literal
+        position 1
+        required false
+        variadic false
+      end
+      declaration :query_metric do
+        scope :query
+        token :metric
+      end
+      argument :query_metric_positional_field do
+        declaration :query_metric
+        token :field
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+        provider :query_metrics
+      end
+      argument :query_metric_keyword_label do
+        declaration :query_metric
+        token :label
+        placement :keyword
+        format :literal
+        position 1
+        required false
+        variadic false
+      end
+      declaration :query_order_by do
+        scope :query
+        token :order_by
+      end
+      argument :query_order_by_positional_field do
+        declaration :query_order_by
+        token :field
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+        provider :query_order_fields
+      end
+      argument :query_order_by_keyword_direction do
+        declaration :query_order_by
+        token :direction
+        placement :keyword
+        format :symbol
+        position 1
+        required false
+        variadic false
+        provider :query_directions
+      end
+      argument :query_order_by_keyword_metric do
+        declaration :query_order_by
+        token :metric
+        placement :keyword
+        format :boolean
+        position 2
+        required false
+        variadic false
+      end
+      declaration :query_group_by do
+        scope :query
+        token :group_by
+      end
+      argument :query_group_by_positional_field do
+        declaration :query_group_by
+        token :field
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+        provider :query_fields
+      end
+      argument :layout_component_keyword_query do
+        declaration :layout_component
+        token :query
+        placement :keyword
+        format :symbol
+        position 7
+        required false
+        variadic false
+        provider :view_queries
+      end
+      choice :query_table do
+        value :query_table
+      end
+      choice :query_count do
+        value :query_count
+      end
+      choice :query_groups do
+        value :query_groups
+      end
+      choice :query do
+        value :query
+      end
+      choice :incoming do
+        value :incoming
+      end
+      choice :outgoing do
+        value :outgoing
+      end
+      choice :upstream do
+        value :upstream
+      end
+      choice :downstream do
+        value :downstream
+      end
+      choice :unconnected_peers do
+        value :unconnected_peers
+      end
+      choice :progression_state do
+        value :progression_state
+      end
+      choice :blocked_requirements do
+        value :blocked_requirements
+      end
+      choice :producer_count do
+        value :producer_count
+      end
+      choice :eq do
+        value :eq
+      end
+      choice :ne do
+        value :ne
+      end
+      choice :lt do
+        value :lt
+      end
+      choice :lte do
+        value :lte
+      end
+      choice :gt do
+        value :gt
+      end
+      choice :gte do
+        value :gte
+      end
+      choice :contains do
+        value :contains
+      end
+      choice :present do
+        value :present
+      end
+      choice :missing do
+        value :missing
+      end
+      choice :reachable do
+        value :reachable
+      end
+      choice :unreachable do
+        value :unreachable
+      end
+      choice :missing_producers do
+        value :missing_producers
+      end
+      choice :unused_products do
+        value :unused_products
+      end
+      choice :unconnected do
+        value :unconnected
+      end
+      choice :blocked_processes do
+        value :blocked_processes
+      end
+      choice :blocked_cycles do
+        value :blocked_cycles
+      end
+      choice :asc do
+        value :asc
+      end
+      choice :desc do
+        value :desc
+      end
+      choice_provider :query_metrics do
+        literals [:incoming, :outgoing, :upstream, :downstream, :unconnected_peers, :progression_state, :blocked_requirements, :producer_count]
+      end
+      choice_provider :query_operators do
+        literals [:eq, :ne, :lt, :lte, :gt, :gte, :contains, :present, :missing]
+      end
+      choice_provider :query_audits do
+        literals [:reachable, :unreachable, :missing_producers, :unused_products, :unconnected, :blocked_processes, :blocked_cycles]
+      end
+      choice_provider :query_directions do
+        literals [:asc, :desc]
+      end
+      choice_provider :view_queries do
+        sources [:view_query]
+        binding_scope :workbench_view
+        source_scope :workbench_view
+      end
+      choice_provider :query_fields do
+        sources [:definition_property]
+        binding_scope :view_query
+        source_scope :domain_definition
+        binding_keyword :from
+        follow_keyword :based_on
+        follow_scope :workbench_view
+      end
+      choice_provider :query_order_fields do
+        sources [:definition_property]
+        binding_scope :view_query
+        source_scope :domain_definition
+        binding_keyword :from
+        follow_keyword :based_on
+        follow_scope :workbench_view
+        literals [:incoming, :outgoing, :upstream, :downstream, :unconnected_peers, :progression_state, :blocked_requirements, :producer_count]
+      end
     DSL
 
     FORMATS = %i[symbol boolean number literal hash].freeze
@@ -1533,10 +1880,15 @@ module Crucible
         binding = fields[:binding_scope]
         source = fields[:source_scope]
         raise Invalid, "Choice provider scopes must be paired" unless binding.nil? == source.nil?
+        keyword, follow, container = fields.values_at(:binding_keyword, :follow_keyword, :follow_scope)
+        if (keyword && !binding) || (follow.nil? != container.nil?) || (follow && !keyword)
+          raise Invalid, "Invalid choice provider keyword binding"
+        end
         selectors = fields.fetch(:sources, []).map { |ref| declarations.fetch(ref) }
         literals = fields.fetch(:literals, []).map { |ref| records.fetch([:choice, ref]).fetch(:value) }
         [id, {sources: selectors, literals: literals, binding_scope: binding && declarations.fetch(binding),
-              source_scope: source && declarations.fetch(source)}]
+              source_scope: source && declarations.fetch(source), binding_keyword: keyword, follow_keyword: follow,
+              follow_scope: container && declarations.fetch(container)}]
       end.to_h
       arguments = records.filter_map do |(type, _), fields|
         fields if type == :argument

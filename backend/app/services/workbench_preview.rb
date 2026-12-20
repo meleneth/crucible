@@ -9,11 +9,13 @@ require "crucible/charts"
 class WorkbenchPreview
   MAX_SOURCE_BYTES = 64 * 1024
   MAX_RECORDS = 256
+  MAX_LANGUAGE_RECORDS = 512
   DEFAULT_SEEDS = [%i[item ore], %i[item coal], %i[milestone smithing_20], %i[milestone forge]].freeze
 
   def initialize(meta_source: Crucible::Labs.rovlem_meta_source)
     @contract = Crucible::MetaSource.new(meta_source)
     @domain = @contract.domain
+    @record_limit = @domain.schema[:name] == :meta_language ? MAX_LANGUAGE_RECORDS : MAX_RECORDS
     @grammar = @contract.grammar
     @bench = @contract.workbench
     @views = @bench.schema.fetch(:views)
@@ -83,7 +85,7 @@ class WorkbenchPreview
       raise Crucible::Invalid, "Expected valid source under 64 KiB"
     end
     document = Crucible::Source.new(@domain, source, grammar: @grammar)
-    raise Crucible::Invalid, "Preview accepts at most #{MAX_RECORDS} records" if document.workspace.records.size > MAX_RECORDS
+    raise Crucible::Invalid, "Preview accepts at most #{@record_limit} records" if document.workspace.records.size > @record_limit
     document
   end
 
@@ -96,7 +98,7 @@ class WorkbenchPreview
   end
 
   def resolve_seeds(document, values)
-    unless values.is_a?(Array) && values.size <= MAX_RECORDS
+    unless values.is_a?(Array) && values.size <= @record_limit
       raise Crucible::Invalid, "Expected starting resource identities"
     end
     values.map { |value| resolve_key(document, value) }.uniq
@@ -334,7 +336,7 @@ class WorkbenchPreview
   end
 
   def response(document, seeds)
-    if document.source.bytesize > MAX_SOURCE_BYTES || document.workspace.records.size > MAX_RECORDS
+    if document.source.bytesize > MAX_SOURCE_BYTES || document.workspace.records.size > @record_limit
       raise Crucible::Invalid, "Project exceeds workbench source or record limit"
     end
     snapshot = @bench.snapshot(document, seeds: @views.keys.to_h { |name| [name, seeds] }, catalog: true)

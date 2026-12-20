@@ -123,6 +123,7 @@ module Crucible
       ancestor = lambda do |path, selector|
         path.length.downto(1).map { |length| path.first(length) }.find { |prefix| matches.call(prefix, selector) }
       end
+      keywords = @index.to_h { |path, entry| [path, arguments(entry.fetch(:node)).last] }
       global = {}
       scoped = {}
       providers.each do |id, provider|
@@ -131,10 +132,33 @@ module Crucible
           by_owner = candidates.group_by do |path|
             identities[ancestor.call(path, provider[:source_scope])]
           end
+          lookup = {}
+          if provider[:follow_scope]
+            @index.keys.each do |path|
+              next unless matches.call(path, provider[:binding_scope])
+              container = ancestor.call(path, provider[:follow_scope])
+              lookup[[container, identities[path]]] ||= path if identities[path]
+            end
+          end
+          owner_for = lambda do |binding|
+            return identities[binding] unless provider[:binding_keyword]
+            seen = {}
+            while binding && !seen[binding]
+              seen[binding] = true
+              args = keywords.fetch(binding)
+              owner = args[provider[:binding_keyword]]
+              return owner if owner.is_a?(Symbol)
+              break unless provider[:follow_keyword] && args[provider[:follow_keyword]].is_a?(Symbol)
+              container = ancestor.call(binding, provider[:follow_scope])
+              binding = lookup[[container, args[provider[:follow_keyword]]]]
+            end
+            nil
+          end
           @index.keys.each do |path|
             binding = ancestor.call(path, provider[:binding_scope])
-            next unless binding && identities[binding]
-            values = by_owner.fetch(identities[binding], []).filter_map { |candidate| identities[candidate] }
+            next unless binding
+            owner = owner_for.call(binding)
+            values = (owner ? by_owner.fetch(owner, []) : []).filter_map { |candidate| identities[candidate] }
             (scoped[path.join(".")] ||= {})[id] = (provider[:literals] + values).uniq.sort.map(&:inspect)
           end
         else

@@ -303,10 +303,28 @@ module Crucible
             coverage_matrix
             audit_panel
             synchronize_selection
+            query :material_catalog, from: :item do
+              column :category
+              column :tier
+              metric :progression_state, label: "Acquisition"
+              order_by :tier
+              group_by :category
+            end
+            query :missing_sources, based_on: :material_catalog do
+              audit :missing_producers
+              column :tier
+              metric :downstream, label: "Downstream records"
+              order_by :downstream, metric: true, direction: :desc
+            end
+            query :blocked_actions, from: :action do
+              audit :blocked_processes
+              metric :blocked_requirements, label: "Blocked requirements"
+              order_by :blocked_requirements, metric: true, direction: :desc
+            end
             surface do
               layout :workspace do
                 layout :catalogs, binding: :columns do
-                  component :materials, widget: :record_list, binding: :records, command: :select, definition: :item, display: "Materials"
+                  component :materials, widget: :record_list, binding: :query, command: :select, query: :material_catalog, display: "Materials"
                   component :actions, widget: :record_list, binding: :records, command: :select, definition: :action, display: "Production actions"
                 end
                 layout :editing, binding: :columns do
@@ -315,6 +333,13 @@ module Crucible
                   component :relationships, widget: :record_relationships, binding: :record, command: :edit_relationships, display: "Selected relationships"
                 end
                 component :progression, widget: :record_progression, binding: :record, display: "Acquisition"
+                layout :derived_checks, binding: :columns do
+                  component :missing_sources_count, widget: :query_count, binding: :query, query: :missing_sources, display: "Missing sources"
+                  component :blocked_actions_count, widget: :query_count, binding: :query, query: :blocked_actions, display: "Blocked actions"
+                  component :material_groups, widget: :query_groups, binding: :query, query: :material_catalog, display: "Materials by category"
+                end
+                component :missing_source_rows, widget: :query_table, binding: :query, command: :select, query: :missing_sources, display: "Missing source priorities"
+                component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
                 component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
                 component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
                 layout :checks, binding: :columns do
@@ -439,10 +464,28 @@ module Crucible
           coverage_matrix
           audit_panel
           synchronize_selection
+          query :material_catalog, from: :item do
+            column :category
+            column :tier
+            metric :progression_state, label: "Acquisition"
+            order_by :tier
+            group_by :category
+          end
+          query :missing_sources, based_on: :material_catalog do
+            audit :missing_producers
+            column :tier
+            metric :downstream, label: "Downstream records"
+            order_by :downstream, metric: true, direction: :desc
+          end
+          query :blocked_actions, from: :action do
+            audit :blocked_processes
+            metric :blocked_requirements, label: "Blocked requirements"
+            order_by :blocked_requirements, metric: true, direction: :desc
+          end
           surface do
             layout :workspace do
               layout :catalogs, binding: :columns do
-                component :materials, widget: :record_list, binding: :records, command: :select, definition: :item, display: "Materials"
+                component :materials, widget: :record_list, binding: :query, command: :select, query: :material_catalog, display: "Materials"
                 component :actions, widget: :record_list, binding: :records, command: :select, definition: :action, display: "Production actions"
               end
               layout :editing, binding: :columns do
@@ -451,6 +494,13 @@ module Crucible
                 component :relationships, widget: :record_relationships, binding: :record, command: :edit_relationships, display: "Selected relationships"
               end
               component :progression, widget: :record_progression, binding: :record, display: "Acquisition"
+              layout :derived_checks, binding: :columns do
+                component :missing_sources_count, widget: :query_count, binding: :query, query: :missing_sources, display: "Missing sources"
+                component :blocked_actions_count, widget: :query_count, binding: :query, query: :blocked_actions, display: "Blocked actions"
+                component :material_groups, widget: :query_groups, binding: :query, query: :material_catalog, display: "Materials by category"
+              end
+              component :missing_source_rows, widget: :query_table, binding: :query, command: :select, query: :missing_sources, display: "Missing source priorities"
+              component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
               component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
               component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
               layout :checks, binding: :columns do

@@ -465,3 +465,57 @@ test("project surface binds filtered lists and creation to the current view and 
     assert.equal(view.projectEditorEnvironment().visibility.stale, true)
   } finally {globalThis.document = previousDocument}
 })
+
+test("query bindings consume Ruby-projected rows, counts and groups in their supplied order", () => {
+  const {view, source, meta} = setup()
+  view.data = fixture()
+  source.value = view.data.source
+  meta.value = view.data.meta_source
+  view.viewName = "materials"
+  const entries = [{id: iron, data: {record: {id: iron}}}, {id: tin, data: {record: {id: tin}}}]
+  view.data.snapshot.views.materials.inspectors = entries
+  view.data.snapshot.views.materials.queries = {
+    priority: {definition: "item", count: 2, columns: [{label: "Tier", type: "integer"}],
+      rows: [{id: tin, values: [3]}, {id: iron, values: [2]}], group_by: "category", groups: [{value: "ore", count: 2}]}
+  }
+  const captured = []
+  const previousDocument = globalThis.document
+  const element = tag => ({tag, dataset: {}, children: [], append(...children) {this.children.push(...children)}, replaceChildren(...children) {this.children = children}})
+  globalThis.document = {createElement: element}
+  view.widget = kind => element(kind)
+  view.renderContent = (_, summary, records, state, select) => captured.push({records, select})
+  view.renderQueryTable = (_, result, select) => captured.push({result, select})
+  view.renderQueryGroups = (_, result) => captured.push({groups: result.groups})
+  view.select = id => {view.selected = id}
+  const root = {widget: "layout", binding: "stack", visible: "always", children: [
+    {id: "list", widget: "record_list", binding: "query", query: "priority", command: "select", visible: "always"},
+    {id: "table", widget: "query_table", binding: "query", query: "priority", command: "select", visible: "always"},
+    {id: "groups", widget: "query_groups", binding: "query", query: "priority", visible: "always"},
+    {id: "count", widget: "query_count", binding: "query", query: "priority", visible: "always"}
+  ]}
+  try {
+    const parent = element("div")
+    view.renderEditorComposition(parent, root, view.projectEditorEnvironment())
+    assert.deepEqual(captured[0].records.map(record => record.id), [tin, iron])
+    assert.deepEqual(captured[1].result.rows, [{id: tin, values: [3]}, {id: iron, values: [2]}])
+    captured[1].select(tin)
+    assert.deepEqual(view.selected, tin)
+    assert.deepEqual(captured[2].groups, [{value: "ore", count: 2}])
+    assert.equal(parent.children[0].children[3].children[1].children[0].textContent, "2")
+    assert.equal(view.queryValue(false), "false")
+    assert.equal(view.queryValue(0), "0")
+    assert.equal(view.queryValue(null), "Not supplied")
+  } finally {globalThis.document = previousDocument}
+})
+
+test("Carbn query-only invalidation renders the custom surface without rebuilding standard regions", () => {
+  const {view} = setup()
+  delete view.render
+  const called = []
+  view.reactivity = {invalidate: () => ["project_surface"]}
+  view.renderProjectSurface = () => called.push("surface")
+  view.renderGraph = () => called.push("graph")
+  view.renderInspector = () => called.push("inspector")
+  view.render("selection")
+  assert.deepEqual(called, ["surface"])
+})
