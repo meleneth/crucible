@@ -117,7 +117,9 @@ module Crucible
         end
         view = {projection: definition[:projection], selected: selected,
                 shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels}
-        if catalog && definition[:panels].values.any? { |panel| panel[:kind] == :content_inspector }
+        if catalog
+          # The authoring inspector is available independently of analysis panel layout.
+          view[:analysis] = report[:audit].merge(ignored_seeds: ignored)
           keys = source.workspace.records.keys.sort_by { |key| key.map(&:to_s) }
           view[:inspectors] = keys.map { |key| {id: key, data: inspect_record(source, graph, key, report[:audit])} }
         end
@@ -135,9 +137,13 @@ module Crucible
       editors = definition[:relationships].filter_map do |field, descriptor|
         source.member_editor(key, field) if descriptor[:many]
       end
+      single_editors = definition[:relationships].filter_map do |field, descriptor|
+        source.single_editor(key, field) unless descriptor[:many]
+      end
+      property_modes = definition[:properties].keys.to_h { |field| [field, source.field_modes(key, field)] }
       {record: {id: key, fields: graph.workspace.records.fetch(key),
                 definition: definition, affordances: schema[:affordances].fetch(key.first)},
-       member_editors: editors, in_projection: in_projection,
+       member_editors: editors, single_editors: single_editors, property_modes: property_modes, in_projection: in_projection,
        incoming: in_projection ? graph.incoming(key) : [], outgoing: in_projection ? graph.outgoing(key) : [],
        upstream: in_projection ? graph.upstream(key) : [], downstream: in_projection ? graph.downstream(key) : [],
        peers: in_projection ? graph.peers(key) : [], unconnected_peers: in_projection ? graph.unconnected_peers(key) : [],

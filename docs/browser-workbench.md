@@ -67,9 +67,10 @@ use HTTP and commit immediately on successful validation.
 
 The content browser includes all authored records, not just graph participants.
 Create a record from its schema-defined primitive properties, then attach
-relationships through the inspector. Definitions with required relationships
-must currently be created in the source editor. Existing properties can be
-edited using their declared primitive types. Deleting a record is rejected if
+relationships through the inspector. Required single and collection relationships can be provided in the creation
+form. Existing and optional properties can be edited using their declared
+primitive types; single relationships can be set or cleared. Absent canonical
+fields are inserted only at unambiguous standalone declaration closing lines. Deleting a record is rejected if
 any references remain; historical revisions retain the record.
 
 Many-valued relationship editors expose schema-approved target candidates,
@@ -77,8 +78,8 @@ attribute descriptors, current members, compact tokens and editability mode
 from Source. Add, move and remove operations send a revision-local sequence
 of retained indices and explicit insertions. Compact edits preserve statement
 line trivia; canonical collection edits replace the literal and can reformat
-its contents. Ambiguous compact layouts are refused. Optional absent fields
-without a compact grammar remain source-only. The projection and audit are
+its contents. Ambiguous compact layouts are refused. Absent canonical collections also support insertion when the declaration has
+an unambiguous insertion point. The projection and audit are
 regenerated after every saved operation, and stale writes are rejected.
 
 The browser keeps the last saved revision and an editable draft. Every input event updates draft status immediately and schedules browser-local validation without an HTTP round trip. The worker queue has one running and at most one latest pending preview; superseded responses are ignored. If the worker is unavailable, a 150ms debounce starts a non-persisting server preview. Valid drafts update the projection without replacing the textarea; invalid drafts retain the last valid projection. Save source commits a validated draft. Reload saved explicitly discards draft text and
@@ -154,3 +155,20 @@ Check the workbench root's data-reactivity attribute for carbn, loading, or
 fallback. The browser projection never evaluates authored Ruby. Structured
 AST operations still save through the Rails endpoint; explicit source saves
 continue to use expected revision IDs and server validation.
+
+## Contract-defined analysis views
+
+Project snapshots now expose `charts` keyed by the same named views as
+`snapshot.views`; there is no single implicit chart. The core generates the
+record authoring catalog independently of whether the contract declares an
+analysis inspector. An edge attribute edit supplies the view name and the
+revision-local edge index; Rails recomputes that exact named projection.
+
+The analysis workspace mounts the declared dependency, coverage and audit
+cards in contract order using RetroUI ViewComponent markup. The record
+inspector remains an authoring surface; its analysis details appear when
+content_inspector is declared. Switching views is browser-local, retains
+individual selection state and does not create project revisions. All views
+use the same saved project and starting-resource context. Core and browser
+projection support arbitrary panel subsets, with the current browser adapter
+limiting one panel of each kind per view and eight views per project.

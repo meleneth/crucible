@@ -117,6 +117,77 @@ module Crucible
       apply_patches(patches)
     end
 
+    # Write a canonical field or its existing literal without replacing the
+    # declaration. New fields require an unambiguous standalone closing line.
+    def set_field(key, field, value, expected_revision: revision)
+      raise Invalid, "Stale source revision" unless expected_revision == revision
+      definition = domain.definition(key.first)
+      unless definition[:properties].key?(field) || definition[:relationships].key?(field)
+        raise Invalid, "Unknown field"
+      end
+      record = workspace.records.fetch(key) { raise Invalid, "Unknown record" }
+      return edit({[key, field] => value}, expected_revision: expected_revision) if @ranges.key?([key, field])
+      raise Invalid, "Use the collection member editor" if record.key?(field)
+      line = declaration_insertion_line(key)
+      text = "#{line[:indent]}#{method_name(field)}(#{encode(value)})#{line[:newline]}"
+      apply_patches([[line[:first], line[:last], text]])
+    end
+
+    def unset_field(key, field, expected_revision: revision)
+      raise Invalid, "Stale source revision" unless expected_revision == revision
+      definition = domain.definition(key.first)
+      descriptor = definition[:properties][field] || definition[:relationships][field]
+      raise Invalid, "Unknown or required field" unless descriptor && !descriptor.fetch(:required, true)
+      record = workspace.records.fetch(key) { raise Invalid, "Unknown record" }
+      return self unless record.key?(field)
+      lines = @field_statements.fetch([key, field]).map { |entry| statement_line(*entry[:range]) }
+      apply_patches(lines.map { |line| [line[:first], line[:last], ""] })
+    end
+
+    # Data-only relationship control contract, shared by creation and editing.
+    def relationship_contract(field, relationship)
+      attributes = relationship.fetch(:attributes, {}).to_h do |name, descriptor|
+        type = domain.resolve_type(descriptor.fetch(:type))
+        [name, type.merge(descriptor).merge(required: descriptor.fetch(:required, true))]
+      end
+      candidates = workspace.records.keys.select { |candidate| Array(relationship[:target]).include?(candidate.first) }
+        .sort_by { |candidate| candidate.map(&:to_s) }.map do |candidate|
+        label = workspace.records.fetch(candidate)[:display]
+        {id: candidate, label: label.is_a?(String) ? label : candidate.last.to_s}
+      end
+      {field: field, many: relationship[:many], required: relationship[:required],
+       attributes: attributes, candidates: candidates}
+    end
+
+    def single_editor(key, field)
+      relationship = domain.definition(key.first)[:relationships].fetch(field) { raise Invalid, "Unknown relationship" }
+      raise Invalid, "Expected single relationship" if relationship[:many]
+      record = workspace.records.fetch(key) { raise Invalid, "Unknown record" }
+      modes = field_modes(key, field)
+      Crucible.freeze_tree(relationship_contract(field, relationship).merge(modes,
+        member: workspace.entries_for(record[field], relationship).first))
+    end
+
+    def field_modes(key, field)
+      statements = @field_statements.fetch([key, field], [])
+      writable = @ranges.key?([key, field])
+      if statements.empty?
+        begin
+          declaration_insertion_line(key)
+          writable = true
+        rescue Invalid
+          writable = false
+        end
+      end
+      removable = begin
+        statements.each { |statement| statement_line(*statement[:range]) }
+        !statements.empty?
+      rescue Invalid
+        false
+      end
+      {writable: writable, removable: removable}
+    end
+
     # Describe structural editing directly from the authored grammar and
     # semantic schema. Consumers do not infer whether a field is editable.
     def member_editor(key, field)
@@ -128,7 +199,7 @@ module Crucible
         mapping[:kind] == :entry && mapping[:field] == field
       end
       mode = :unavailable
-      reason = "Field is absent and has no compact grammar"
+      reason = "Field has no unambiguous editable literal or insertion point"
       if !tokens.empty? && (statements.all? { |entry| entry[:compact] } || record[field] == [])
         begin
           if statements.empty?
@@ -141,27 +212,18 @@ module Crucible
         rescue Invalid => error
           reason = error.message
         end
-      elsif @ranges.key?([key, field]) && record[field].is_a?(Array)
+      elsif @ranges.key?([key, field]) && (record[field].is_a?(Array) || record[field].nil?)
         mode = :literal
         reason = nil
-      end
-      attributes = relationship.fetch(:attributes, {}).to_h do |name, descriptor|
-        type = domain.resolve_type(descriptor.fetch(:type))
-        [name, type.merge(descriptor).merge(required: descriptor.fetch(:required, true))]
-      end
-      candidates = workspace.records.keys.select { |candidate| Array(relationship[:target]).include?(candidate.first) }
-        .sort_by { |candidate| candidate.map(&:to_s) }.map do |candidate|
-        label = workspace.records.fetch(candidate)[:display]
-        {id: candidate, label: label.is_a?(String) ? label : candidate.last.to_s}
+      elsif statements.empty? && field_modes(key, field)[:writable]
+        mode = :literal
+        reason = nil
       end
       token_specs = tokens.map do |token, mapping|
         {name: token, attributes: mapping[:paths].filter_map { |path| path.last if path.first == :attributes }}
       end
-      Crucible.freeze_tree({
-        field: field, mode: mode, reason: reason,
-        members: workspace.entries_for(record[field], relationship),
-        candidates: candidates, attributes: attributes, tokens: token_specs
-      })
+      Crucible.freeze_tree(relationship_contract(field, relationship).merge(
+        mode: mode, reason: reason, members: workspace.entries_for(record[field], relationship), tokens: token_specs))
     end
 
     # Unified structural entry point. Compact calls preserve line trivia;
@@ -174,7 +236,7 @@ module Crucible
       when :compact
         edit_members(key, field, members: members, expected_revision: expected_revision)
       when :literal
-        original = workspace.records.fetch(key).fetch(field)
+        original = workspace.records.fetch(key)[field] || []
         used = {}
         replacement = members.map do |member|
           if member.is_a?(Integer) && member >= 0 && member < original.size && !used[member]
@@ -186,7 +248,7 @@ module Crucible
             raise Invalid, "Invalid or repeated member index or insertion"
           end
         end
-        edit({[key, field] => replacement}, expected_revision: expected_revision)
+        set_field(key, field, replacement, expected_revision: expected_revision)
       else
         raise Invalid, editor[:reason]
       end

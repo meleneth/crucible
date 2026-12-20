@@ -5,7 +5,8 @@ import { WorkbenchView } from "../../app/javascript/workbench_view.js"
 const iron = ["item", "iron"], tin = ["item", "tin"]
 function fixture(source = "old source") {
   return {source, meta_source: "old meta", meta_revision: "meta123", revision: "revision12345678", revision_id: "stored-id", revision_number: 1, seeds: [iron],
-    chart: {nodes: [{id: iron, focused: true}, {id: tin, focused: true}], edges: []}}
+    charts: {materials: {nodes: [{id: iron, focused: true}, {id: tin, focused: true}], edges: []}, gates: {nodes: [{id: tin, focused: true}], edges: []}},
+    snapshot: {views: {materials: {panels: {}, shared_selection: true}, gates: {panels: {}, shared_selection: false}}}}
 }
 function setup() {
   const status = {dataset: {workbenchTarget: "status"}, classList: {toggle() {}}, textContent: ""}
@@ -32,7 +33,7 @@ test("selection is local and edits carry the source revision", async () => {
   view.select(tin)
   assert.deepEqual(view.selected, tin)
   assert.equal(calls.length, 1)
-  const operation = {kind: "attribute", edge: 0, attribute: "quantity", value: "4"}
+  const operation = {kind: "attribute", view: "materials", edge: 0, attribute: "quantity", value: "4"}
   await view.edit(operation)
   assert.equal(calls[1].url, "/edit")
   assert.deepEqual(calls[1].body, {expected_revision_id: "stored-id", revision: "revision12345678", operation})
@@ -220,4 +221,68 @@ test("region deltas are only applied against the projection that actually preced
   view.discard()
   assert.equal(meta.value, view.data.meta_source)
   assert.equal(view.dirty, false)
+})
+
+test("switches compiled views and restores independent selections locally", async () => {
+  const {view, calls} = setup()
+  await view.reset()
+  assert.equal(view.viewName, "materials")
+  view.select(iron)
+  view.selectView("gates")
+  assert.equal(view.viewName, "gates")
+  assert.deepEqual(view.selected, tin)
+  assert.deepEqual(view.chart.nodes.map(n => n.id), [tin])
+  view.selectView("materials")
+  assert.deepEqual(view.selected, iron)
+  view.selectView("unknown")
+  assert.equal(view.viewName, "materials")
+  assert.equal(calls.length, 1)
+})
+
+test("removed view in a valid draft falls back to another compiled view", async () => {
+  const {view} = setup()
+  await view.reset()
+  view.selectView("gates")
+  const draft = fixture("draft")
+  delete draft.snapshot.views.gates
+  delete draft.charts.gates
+  view.draftProjection = draft
+  view.reconcileView()
+  assert.equal(view.viewName, "materials")
+  assert.equal(view.chart.nodes.length, 2)
+})
+
+
+test("compiled panels determine the visible component card order", async () => {
+  const {view} = setup()
+  await view.reset()
+  const appended = []
+  const cards = ["dependency_graph", "audit_panel", "coverage_matrix"].map(kind => {
+    const heading = {textContent: ""}
+    return {kind, hidden: false, heading, querySelector: () => heading}
+  })
+  view.analysisCards = new Map(cards.map(card => [card.kind, card]))
+  view.targets.analysisPanels = {append(card) {appended.push(card.kind)}}
+  view.targets.analysisEmpty = {}
+  view.targets.viewSelector = {replaceChildren() {}}
+  view.widget = () => ({append() {}, setAttribute() {}, addEventListener() {}})
+  globalThis.Option = class {}
+  view.data.snapshot.views.materials.panels = {gates: {kind: "audit_panel"}, inputs: {kind: "dependency_graph"}}
+  view.renderAnalysisLayout()
+  assert.deepEqual(appended, ["audit_panel", "dependency_graph"])
+  assert.equal(cards[2].hidden, true)
+  assert.equal(cards[0].heading.textContent, "inputs")
+  assert.equal(cards[1].heading.textContent, "gates")
+  assert.equal(view.targets.analysisEmpty.hidden, true)
+})
+
+test("non-synchronized coverage selections do not change the record inspector", async () => {
+  const {view} = setup()
+  await view.reset()
+  view.selectView("gates")
+  const before = view.selected
+  view.renderCoverage = () => {}
+  view.selectPanel(iron, "coverage_matrix")
+  assert.deepEqual(view.panelSelection("coverage_matrix"), iron)
+  assert.deepEqual(view.selected, before)
 })

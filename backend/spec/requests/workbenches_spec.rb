@@ -42,7 +42,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(data["source"]).to include("consumes :ore, 2")
     expect(data["revision"]).to eq(Digest::SHA256.hexdigest(data["source"]))
     expect(data["revision_id"]).to eq(a.head_revision.id)
-    expect(data["chart"]["nodes"]).to include(a_hash_including("id" => ["item", "tin"]))
+    expect(data["charts"]["materials"]["nodes"]).to include(a_hash_including("id" => ["item", "tin"]))
     expect(head(b)["source"]).to eq("")
     expect(a.revisions.count).to eq(1)
     expect(b.revisions.count).to eq(1)
@@ -51,14 +51,14 @@ RSpec.describe "Persistent project workbench", type: :request do
   it "persists source edits and reprojects from the saved revision" do
     project = create_project
     data = head(project)
-    index = data["chart"]["edges"].index { |edge| edge["source"] == ["item", "ore"] }
+    index = data["charts"]["materials"]["edges"].index { |edge| edge["source"] == ["item", "ore"] }
     post "/projects/#{project.id}/edit_source", params: {source: "ignored client source",
       expected_revision_id: data["revision_id"], revision: data["revision"],
-      operation: {kind: "attribute", edge: index, attribute: "quantity", value: "3"}}, as: :json
+      operation: {kind: "attribute", view: "materials", edge: index, attribute: "quantity", value: "3"}}, as: :json
     expect(response).to have_http_status(:ok)
     updated = JSON.parse(response.body)
     expect(updated["source"]).to eq(data["source"].sub("consumes :ore, 2", "consumes :ore, 3"))
-    expect(updated["chart"]["edges"][index]["attributes"]["quantity"]).to eq(3)
+    expect(updated["charts"]["materials"]["edges"][index]["attributes"]["quantity"]).to eq(3)
     expect(updated["revision_number"]).to eq(2)
     expect(head(project)["source"]).to eq(updated["source"])
     expect(project.revisions.find_by!(number: 1).source).to eq(data["source"])
@@ -97,9 +97,9 @@ RSpec.describe "Persistent project workbench", type: :request do
     post "/projects/#{project.id}/save_source", params: {source: "system('echo bad')", seeds: [],
       expected_revision_id: data["revision_id"]}, as: :json
     expect(response).to have_http_status(:unprocessable_entity)
-    index = data["chart"]["edges"].index { |edge| edge["source"] == ["item", "ore"] }
+    index = data["charts"]["materials"]["edges"].index { |edge| edge["source"] == ["item", "ore"] }
     post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"], revision: data["revision"],
-      operation: {kind: "attribute", edge: index, attribute: "quantity", value: "0"}}, as: :json
+      operation: {kind: "attribute", view: "materials", edge: index, attribute: "quantity", value: "0"}}, as: :json
     expect(response).to have_http_status(:unprocessable_entity)
     expect(project.revisions.count).to eq(1)
   end
@@ -163,7 +163,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     end
     created = submit.call(first, {kind: "create", definition: "item", value: "copper",
       fields: {display: "Copper bar", category: "bar", tier: "2"}})
-    expect(created["chart"]["nodes"]).to include(a_hash_including("id" => ["item", "copper"]))
+    expect(created["charts"]["materials"]["nodes"]).to include(a_hash_including("id" => ["item", "copper"]))
     edited = submit.call(created, {kind: "property", id: ["item", "copper"], field: "tier", value: "3"})
     added = submit.call(edited, {kind: "members", id: ["action", "smelt"], field: "inputs",
       members: [0, 1, {insert: {target: ["item", "copper"], attributes: {quantity: "4"}}}]})
@@ -173,7 +173,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     removed = submit.call(moved, {kind: "members", id: ["action", "smelt"], field: "inputs", members: [1, 2]})
     expect(removed["source"]).not_to include("consumes :copper, 4")
     deleted = submit.call(removed, {kind: "delete", id: ["item", "copper"]})
-    expect(deleted["chart"]["nodes"]).not_to include(a_hash_including("id" => ["item", "copper"]))
+    expect(deleted["charts"]["materials"]["nodes"]).not_to include(a_hash_including("id" => ["item", "copper"]))
     expect(head(project)["revision_id"]).to eq(deleted["revision_id"])
     expect(project.revisions.count).to eq(7)
   end
@@ -281,5 +281,73 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(head(project)["meta_source"]).to eq(meta)
     get "/projects/#{project.id}/meta_source"
     expect(response.body).to eq(meta)
+  end
+
+  it "projects independently named views and scopes edge edits to the named view" do
+    project = create_project
+    first = head(project)
+    meta = first["meta_source"].sub("projection :production do", <<~PROJECTION.chomp)
+      projection :outputs do
+        processes :action
+        focus :item
+        roles :produces
+      end
+      projection :production do
+    PROJECTION
+    meta = meta.sub("workbench :rovlem_progression do", <<~META.chomp)
+      workbench :rovlem_progression do
+        view :audit_only, projection: :outputs do
+          audit_panel :gates
+        end
+    META
+    post "/projects/#{project.id}/save_source", params: {source: first["source"], seeds: first["seeds"],
+      meta_source: meta, expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    saved = head(project)
+    expect(saved["charts"].keys).to contain_exactly("materials", "audit_only")
+    expect(saved["snapshot"]["views"]["audit_only"]["panels"].keys).to eq(["gates"])
+    expect(saved["charts"]["audit_only"]["edges"].map { |edge| edge["role"] }.uniq).to eq(["produces"])
+    index = saved["charts"]["audit_only"]["edges"].index { |edge| edge["target"] == ["item", "iron"] }
+    post "/projects/#{project.id}/edit_source", params: {expected_revision_id: saved["revision_id"],
+      revision: saved["revision"], operation: {kind: "attribute", view: "audit_only", edge: index, attribute: "quantity", value: "4"}}, as: :json
+    expect(response).to have_http_status(:ok)
+    updated = head(project)
+    expect(updated["charts"]["audit_only"]["edges"][index]["attributes"]["quantity"]).to eq(4)
+    expect(updated["source"]).to include("produces :iron, 4")
+    post "/projects/#{project.id}/edit_source", params: {expected_revision_id: updated["revision_id"],
+      revision: updated["revision"], operation: {kind: "attribute", view: "missing", edge: index, attribute: "quantity", value: "5"}}, as: :json
+    expect(response).to have_http_status(:unprocessable_entity)
+  end
+
+  it "creates required single and collection relationships in one declaration and edits optional fields" do
+    project = create_project(starter: "custom")
+    first = head(project)
+    meta = first["meta_source"].sub("definition :process do", <<~META.chomp)
+      definition :process do
+        property :note, :string, required: false
+        relationship :tool, target: :resource
+        relationship :backup, target: :resource, required: false
+    META
+    meta = meta.sub("relationship :inputs, target: :resource, many: true, required: false", "relationship :inputs, target: :resource, many: true, required: true")
+    source = "resource :ore do\n  display \"Ore\"\nend\n"
+    post "/projects/#{project.id}/save_source", params: {source: source, meta_source: meta, seeds: [],
+      expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    submit = lambda do |operation, status = :ok|
+      data = head(project)
+      post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"],
+        revision: data["revision"], operation: operation}, as: :json
+      expect(response).to have_http_status(status)
+    end
+    ref = {target: ["resource", "ore"], attributes: {}}
+    submit.call({kind: "create", definition: "process", value: "smelt", fields: {display: "Smelt"},
+      relationships: {tool: ref, inputs: [ref]}})
+    expect(head(project)["source"]).to include("tool(:ore)", "inputs([:ore])")
+    submit.call({kind: "relationship", id: ["process", "smelt"], field: "backup", value: ref})
+    submit.call({kind: "property", id: ["process", "smelt"], field: "note", value: "authored"})
+    expect(head(project)["source"]).to include("backup(:ore)", 'note("authored")')
+    submit.call({kind: "unset", id: ["process", "smelt"], field: "backup"})
+    expect(head(project)["source"]).not_to include("backup(")
+    submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
   end
 end

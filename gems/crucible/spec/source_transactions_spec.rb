@@ -63,4 +63,27 @@ RSpec.describe Crucible::Source, "nested and structural transactions" do
     expect { document.edit({weight => -1}) }.to raise_error(Crucible::Invalid)
     expect(document.source).to eq(text)
   end
+
+  it "inserts and removes optional canonical fields without rewriting neighboring source" do
+    custom = Crucible.domain(:custom) do
+      definition :resource do
+        property :display, :string
+        property :note, :string, required: false
+        relationship :peer, target: :resource, required: false
+        relationship :neighbors, target: :resource, many: true, required: false
+      end
+    end
+    text = "resource :oak do\n  display \"Oak\" # keep\nend\n"
+    doc = described_class.new(custom, text)
+    key = [:resource, :oak]
+    expect(doc.single_editor(key, :peer)).to include(writable: true, member: nil)
+    expect(doc.member_editor(key, :neighbors)[:mode]).to eq(:literal)
+    updated = doc.set_field(key, :note, "here").set_field(key, :peer, :oak)
+    updated = updated.replace_members(key, :neighbors, members: [{insert: :oak}])
+    expect(updated.workspace.records[key]).to include(note: "here", peer: :oak, neighbors: [:oak])
+    expect(updated.source).to include('display "Oak" # keep')
+    expect(updated.unset_field(key, :note).workspace.records[key]).not_to have_key(:note)
+    expect { updated.unset_field(key, :display) }.to raise_error(Crucible::Invalid)
+    expect(doc.source).to eq(text)
+  end
 end

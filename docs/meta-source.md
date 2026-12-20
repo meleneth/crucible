@@ -60,10 +60,18 @@ Fairlanes template is a design fixture, not a native runtime or DSL adapter.
 
 ## Current boundaries
 
-The browser shell requires exactly one dependency view containing all four
-current panel kinds, and supports one catalog definition. The core compiler
-supports multiple views, but generic panel/tab composition remains open.
-Meta-DSL text authoring is implemented; structured meta-DSL AST edits and
+The browser shell supports up to eight named dependency views with any subset
+of the four current panel kinds (one panel per kind per view). Analysis cards
+are ordered and titled by the compiled view. Switching views and selecting
+records are local operations; graph and coverage selections are independent
+unless synchronize_selection is declared. The source-authoring inspector
+remains accessible in every view. Starting resources are shared project
+context and each view reports ignored resources. One catalog definition is
+supported.
+Required and optional single/collection relationships can be supplied during
+record creation, with typed target selectors and edge attribute controls.
+Optional fields can be inserted or removed where their declaration has
+unambiguous standalone source lines. Meta-DSL text authoring is implemented; structured meta-DSL AST edits and
 migration generation remain open. Source and record size limits still apply.
 
 The pre-contract schema is intentionally not backward-compatible. The

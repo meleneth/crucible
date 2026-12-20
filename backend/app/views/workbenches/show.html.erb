@@ -27,13 +27,13 @@
     <% end %>
   <% end %>
   <%= render RetroUI::Rails::AlertComponent.new(html_options: {class: "cw-status", aria: {live: "polite"}, data: {workbench_target: "status"}}) do %>Loading workbench…<% end %>
+  <div class="cw-actions" data-workbench-target="viewSelector"></div>
   <div class="cw-grid">
     <%= render RetroUI::Rails::TabsComponent.new(default_value: "records") do %>
       <%= render RetroUI::Rails::TabsListComponent.new(html_options: {aria: {label: "Project workspace"}, class: "cw-tabs"}) do %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "records", text: "Records", active: true, html_options: {id: "cw-trigger-records", aria: {controls: "cw-tab-records"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "categories", text: "Categories", active: false, html_options: {id: "cw-trigger-categories", aria: {controls: "cw-tab-categories"}}) %>
-        <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "dependencies", text: "Dependencies", active: false, html_options: {id: "cw-trigger-dependencies", aria: {controls: "cw-tab-dependencies"}}) %>
-        <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "audit", text: "Audit", active: false, html_options: {id: "cw-trigger-audit", aria: {controls: "cw-tab-audit"}}) %>
+        <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "dependencies", text: "Analysis", active: false, html_options: {id: "cw-trigger-dependencies", aria: {controls: "cw-tab-dependencies"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "meta", text: "Meta-DSL", active: false, html_options: {id: "cw-trigger-meta", aria: {controls: "cw-tab-meta"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "source", text: "DSL source", active: false, html_options: {id: "cw-trigger-source", aria: {controls: "cw-tab-source"}}) %>
       <% end %>
@@ -58,29 +58,27 @@
       </div>
     <% end %>
     <%= render RetroUI::Rails::TabsContentComponent.new(value: "dependencies", active: false, html_options: {id: "cw-tab-dependencies", aria: {labelledby: "cw-trigger-dependencies"}, class: "cw-tab-content"}) do %>
-      <div class="cw-tab-grid">
-    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-graph-panel"}) do %>
+      <div class="cw-tab-grid" data-workbench-target="analysisPanels">
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-graph-panel", data: {workbench_panel: "dependency_graph"}, hidden: true}) do %>
       <header class="cw-panel-head"><h2>Dependency graph</h2><span data-workbench-target="summary"></span></header>
       <div class="cw-graph-scroll" data-workbench-target="graph"></div>
       <div class="cw-legend"><span><i class="cw-dot cw-process"></i> Process</span><span><i class="cw-dot cw-entity"></i> Entity</span><span><i class="cw-dot cw-isolated"></i> Unconnected</span></div>
     <% end %>
-    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-seed-panel"}) do %>
-      <header class="cw-panel-head"><h2>Starting resources</h2><%= render RetroUI::Rails::ButtonComponent.new(label: "Clear", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#clearSeeds"}}) %></header>
-      <div data-workbench-target="seeds"></div>
-    <% end %>
-      </div>
-    <% end %>
-    <%= render RetroUI::Rails::TabsContentComponent.new(value: "audit", active: false, html_options: {id: "cw-tab-audit", aria: {labelledby: "cw-trigger-audit"}, class: "cw-tab-content"}) do %>
-      <div class="cw-tab-grid">
-    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-coverage-panel"}) do %>
+
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-coverage-panel", data: {workbench_panel: "coverage_matrix"}, hidden: true}) do %>
       <header class="cw-panel-head"><h2>Coverage</h2></header>
       <div class="cw-table-scroll" data-workbench-target="coverage"></div>
     <% end %>
-    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-audit-panel"}) do %>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-audit-panel", data: {workbench_panel: "audit_panel"}, hidden: true}) do %>
       <header class="cw-panel-head"><h2>Progression audit</h2></header>
       <div data-workbench-target="audit"></div>
     <% end %>
       </div>
+      <p data-workbench-target="analysisEmpty" class="cw-muted" hidden>This view uses the record inspector.</p>
+    <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-seed-panel"}) do %>
+      <header class="cw-panel-head"><h2>Starting resources</h2><%= render RetroUI::Rails::ButtonComponent.new(label: "Clear", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#clearSeeds"}}) %></header>
+      <div data-workbench-target="seeds"></div>
+    <% end %>
     <% end %>
     <%= render RetroUI::Rails::TabsContentComponent.new(value: "meta", active: false, html_options: {id: "cw-tab-meta", aria: {labelledby: "cw-trigger-meta"}, class: "cw-tab-content"}) do %>
       <div class="cw-tab-grid">

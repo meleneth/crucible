@@ -15,14 +15,14 @@ module CrucibleFrontend
         derive(:candidate, from: %i[source meta_source seeds]) do |source, meta_source, seeds|
           WorkbenchPreview.new(meta_source: meta_source).preview(source: source, seeds: seeds)
         end
-        derive(:content, from: [:candidate]) { |candidate| [candidate[:category_catalog], Projection.content(candidate)] }
+        derive(:content, from: [:candidate]) { |candidate| [candidate[:category_catalog], Projection.all_content(candidate)] }
         derive(:categories, from: [:candidate]) { |candidate| [candidate[:category_catalog], candidate[:categories]] }
         derive(:create, from: [:candidate]) { |candidate| candidate[:definitions] }
-        derive(:graph, from: [:candidate]) { |candidate| [candidate[:chart], Projection.panel(candidate, :audit_panel)[:reachable], Projection.panel(candidate, :audit_panel)[:unconnected]] }
-        derive(:inspector, from: [:candidate]) { |candidate| [Projection.inspectors(candidate), candidate[:chart], candidate[:definitions], candidate[:seeds], candidate[:category_catalog]] }
-        derive(:coverage, from: [:candidate]) { |candidate| [Projection.panel(candidate, :coverage_matrix), Projection.content(candidate)] }
-        derive(:audit, from: [:candidate]) { |candidate| [Projection.panel(candidate, :audit_panel), Projection.content(candidate)] }
-        derive(:seed_rows, from: [:candidate]) { |candidate| [candidate[:seeds], Projection.content(candidate)] }
+        derive(:graph, from: [:candidate]) { |candidate| [candidate[:charts], Projection.analyses(candidate)] }
+        derive(:inspector, from: [:candidate]) { |candidate| [Projection.views(candidate).transform_values { |view| view[:inspectors] }, candidate[:charts], candidate[:definitions], candidate[:seeds], candidate[:category_catalog]] }
+        derive(:coverage, from: [:candidate]) { |candidate| [Projection.panels(candidate, :coverage_matrix), Projection.all_content(candidate)] }
+        derive(:audit, from: [:candidate]) { |candidate| [Projection.panels(candidate, :audit_panel), Projection.all_content(candidate)] }
+        derive(:seed_rows, from: [:candidate]) { |candidate| [candidate[:seeds], Projection.all_content(candidate)] }
         region :content, depends_on: [:content]
         region :categories, depends_on: [:categories]
         region :create, depends_on: [:create]
@@ -36,12 +36,19 @@ module CrucibleFrontend
       @store.subscribe { |regions, _revision| @regions = regions }
     end
 
-    def self.view(candidate) = candidate.fetch(:snapshot).fetch(:views).values.first
-    def self.inspectors(candidate) = view(candidate).fetch(:inspectors)
-    def self.panel(candidate, kind) = view(candidate).fetch(:panels).values.find { |panel| panel[:kind] == kind }.fetch(:data)
-    def self.content(candidate)
-      inspectors(candidate).map do |entry|
-        [entry[:id], entry[:data][:record][:fields][:display], entry[:data][:in_projection]]
+    def self.views(candidate) = candidate.fetch(:snapshot).fetch(:views)
+    def self.analyses(candidate) = views(candidate).transform_values { |view| view[:analysis] }
+    def self.panels(candidate, kind)
+      views(candidate).transform_values do |view|
+        view.fetch(:panels).values.find { |panel| panel[:kind] == kind }&.fetch(:data)
+      end
+    end
+
+    def self.all_content(candidate)
+      views(candidate).transform_values do |view|
+        view.fetch(:inspectors).map do |entry|
+          [entry[:id], entry[:data][:record][:fields][:display], entry[:data][:in_projection]]
+        end
       end
     end
 

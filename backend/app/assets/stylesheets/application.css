@@ -131,3 +131,6 @@ a.cw-button { text-decoration: none; }
 .cw-category-row { padding: 12px 0; border-top: 1px solid var(--cw-border); }
 .cw-category-row .cw-inline-form { margin: 5px 0; }
 .cw-source-panel textarea { min-height: 62vh; }
+
+/* Contract panels are mounted only for the selected workbench view. */
+.crucible-workbench [data-workbench-panel][hidden], .crucible-workbench [data-workbench-target="analysisEmpty"][hidden] { display: none !important; }

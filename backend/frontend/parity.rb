@@ -5,6 +5,7 @@ require_relative "../app/services/workbench_preview"
 
 engine = WorkbenchPreview.new
 fixture = engine.initial
+multi = fixture[:meta_source].sub("workbench :rovlem_progression do", "workbench :rovlem_progression do\n  view :summary, projection: :production do\n    audit_panel :gates\n  end")
 sources = [
   ["empty", "", []],
   ["compact", fixture[:source], fixture[:seeds].map { |key| key.map(&:to_s) }],
@@ -13,6 +14,7 @@ sources = [
   ["invalid", "item :", []],
   ["forbidden call", "system('echo never')", []],
   ["custom contract", "", [], Crucible::Labs.custom_meta_source],
+  ["multiple views", fixture[:source], [], multi],
   ["fairlanes contract", "", [], Crucible::Labs.fairlanes_meta_source],
   ["invalid contract", "", [], "system('echo never')"]
 ]

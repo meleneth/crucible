@@ -71,6 +71,11 @@ export class WorkbenchView {
     this.targets = Object.fromEntries([...root.querySelectorAll("[data-workbench-target]")]
       .map(el => [el.dataset.workbenchTarget, el]))
     this.selected = null
+    this.viewName = null
+    this.viewSelections = new Map()
+    this.panelSelections = new Map()
+    this.layoutKey = null
+    this.analysisCards = new Map([...root.querySelectorAll("[data-workbench-panel]")].map(el => [el.dataset.workbenchPanel, el]))
     this.data = null
     this.pendingSeeds = null
     this.createType = null
@@ -144,10 +149,7 @@ export class WorkbenchView {
       this.targets.source.value = result.source
       this.targets.metaSource.value = result.meta_source
       if (after) after(result)
-      if (!(this.view.inspectors || []).some(entry => same(entry.id, this.selected)) && !result.chart.nodes.some(node => same(node.id, this.selected))) {
-        this.selected = result.chart.nodes.find(node => node.focused &&
-          result.chart.edges.some(edge => same(edge.target, node.id)))?.id || result.chart.nodes[0]?.id || this.view.inspectors?.find(entry => entry.id[0] !== this.projection.category_catalog)?.id || null
-      }
+      this.reconcileView()
       this.render()
       this.status("Saved revision " + result.revision_number + " · " + result.revision.slice(0, 10))
     } catch (error) {
@@ -156,7 +158,7 @@ export class WorkbenchView {
       if (!this.disposed) this.setBusy(false)
     }
   }
-  reset() { return this.request(this.urls.initial, undefined, () => { this.selected = null }) }
+  reset() { return this.request(this.urls.initial, undefined, () => { this.selected = null; this.viewSelections.clear(); this.panelSelections.clear() }) }
   apply() {
     if (!this.data) return
     return this.request(this.urls.preview, { source: this.targets.source.value, meta_source: this.targets.metaSource.value, seeds: this.pendingSeeds ?? this.data.seeds, expected_revision_id: this.data.revision_id })
@@ -263,14 +265,77 @@ export class WorkbenchView {
   select(id, focusGraph = false) {
     if (!this.data || this.busy) return
     this.selected = id
+    this.viewSelections.set(this.viewName, id)
     this.render("selection")
     if (focusGraph) [...this.targets.graph.querySelectorAll("[data-node-key]")]
       .find(el => el.dataset.nodeKey === key(id))?.focus()
   }
+  panelSelection(kind) {
+    return this.view.shared_selection ? this.selected : this.panelSelections.get(key([this.viewName, kind]))
+  }
+  selectPanel(id, kind) {
+    if (!this.data || this.busy) return
+    if (this.view.shared_selection) return this.select(id, kind === "dependency_graph")
+    this.panelSelections.set(key([this.viewName, kind]), id)
+    if (kind === "dependency_graph") {
+      this.renderGraph()
+      const node = [...this.targets.graph.querySelectorAll("[data-node-key]")].find(el => el.dataset.nodeKey === key(id))
+      node?.focus()
+    } else if (kind === "coverage_matrix") this.renderCoverage()
+  }
   get projection() { return this.draftProjection || this.data }
-  get view() { return Object.values(this.projection.snapshot?.views || {})[0] || {} }
-  panel(kind) { return Object.values(this.view.panels).find(panel => panel.kind === kind)?.data }
-  node(id) { return this.projection.chart.nodes.find(node => same(node.id, id)) }
+  get views() { return this.projection?.snapshot?.views || {} }
+  get view() { return this.views[this.viewName] || {} }
+  get chart() { return this.projection?.charts?.[this.viewName] || {nodes: [], edges: []} }
+  panel(kind) { return Object.values(this.view.panels || {}).find(panel => panel.kind === kind)?.data }
+  node(id) { return this.chart.nodes.find(node => same(node.id, id)) }
+  reconcileView() {
+    const names = Object.keys(this.views)
+    if (!names.includes(this.viewName)) {
+      this.viewName = names[0] ?? null
+      this.selected = this.viewSelections.get(this.viewName) ?? null
+    }
+    const known = id => (this.view.inspectors || []).some(entry => same(entry.id, id)) || this.chart.nodes.some(node => same(node.id, id))
+    if (!known(this.selected)) {
+      this.selected = this.chart.nodes.find(node => node.focused && this.chart.edges.some(edge => same(edge.target, node.id)))?.id
+        || this.chart.nodes[0]?.id || this.view.inspectors?.find(entry => entry.id[0] !== this.projection.category_catalog)?.id || null
+    }
+    this.viewSelections.set(this.viewName, this.selected)
+  }
+  selectView(name) {
+    if (!Object.hasOwn(this.views, name) || this.busy || name === this.viewName) return
+    this.viewSelections.set(this.viewName, this.selected)
+    this.viewName = name
+    this.selected = this.viewSelections.get(name) ?? null
+    this.reconcileView()
+    this.render("projection", ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds"])
+  }
+  renderAnalysisLayout() {
+    const selector = this.targets.viewSelector
+    const container = this.targets.analysisPanels
+    if (!selector || !container) return
+    const names = Object.keys(this.views)
+    const input = this.widget("select")
+    input.setAttribute("aria-label", "Workbench analysis view")
+    names.forEach(name => input.append(new Option(title(name), name)))
+    input.value = this.viewName
+    input.disabled = this.busy
+    input.addEventListener("change", () => this.selectView(input.value))
+    selector.replaceChildren(this.widget("label", "Analysis view"), input)
+    // Reuse trusted ViewComponent cards; only the compiled panel kinds
+    // determine their visibility, order and labels, never authored HTML.
+    for (const card of this.analysisCards.values()) card.hidden = true
+    for (const [name, panel] of Object.entries(this.view.panels || {})) {
+      const card = this.analysisCards.get(panel.kind)
+      if (!card) continue
+      card.hidden = false
+      const heading = card.querySelector("h2")
+      if (heading) heading.textContent = title(name)
+      container.append(card)
+    }
+    const empty = this.targets.analysisEmpty
+    if (empty) empty.hidden = [...this.analysisCards.values()].some(card => !card.hidden)
+  }
   label(id) {
     const entry = this.view.inspectors?.find(candidate => same(candidate.id, id))
     return this.node(id)?.label || entry?.data?.record?.fields?.display || id?.join(" / ") || "Unknown"
@@ -286,7 +351,15 @@ export class WorkbenchView {
       console.warn("Carbn invalidation failed; using direct renderer", error)
     }
     regions ??= ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds"]
-    if (signal === "projection") this.renderMetaSummary()
+    if (signal === "projection") {
+      const previousView = this.viewName
+      this.reconcileView()
+      const nextLayout = key([this.viewName, this.view.panels && Object.entries(this.view.panels).map(([name, panel]) => [name, panel.kind]), this.view.shared_selection])
+      if (previousView !== this.viewName || this.layoutKey !== nextLayout) regions = ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds"]
+      this.layoutKey = nextLayout
+      this.renderMetaSummary()
+      this.renderAnalysisLayout()
+    }
     for (const region of regions) this["render" + region[0].toUpperCase() + region.slice(1)]()
   }
   renderMetaSummary() {
@@ -311,7 +384,7 @@ export class WorkbenchView {
   }
   renderContent() {
     const el = this.targets.content
-    const entries = (this.view.inspectors || []).filter(entry => entry.id[0] !== "category")
+    const entries = (this.view.inspectors || []).filter(entry => entry.id[0] !== this.projection.category_catalog)
     const search = this.widget("input", undefined, "cw-content-search")
     search.type = "search"; search.placeholder = "Filter records"; search.value = this.contentFilter
     search.setAttribute("aria-label", "Filter content")
@@ -413,10 +486,6 @@ export class WorkbenchView {
       form.append(html("p", "Create a category in the Categories tab first.", "cw-muted"))
       el.replaceChildren(form); return
     }
-    if (!definition.creatable) {
-      form.append(html("p", "Create this definition in source to supply its required relationships.", "cw-muted"))
-      el.replaceChildren(form); return
-    }
     const id = this.valueInput({base: "symbol", required: true}, "", "New record identity")
     form.append(this.widget("label", "Identity"), id)
     const inputs = new Map()
@@ -424,14 +493,87 @@ export class WorkbenchView {
       const input = this.valueInput(property, undefined, "New " + title(property.name))
       inputs.set(property.name, input); form.append(this.widget("label", title(property.name)), input)
     }
+    const relationships = new Map()
+    for (const descriptor of definition.relationships || []) {
+      relationships.set(descriptor.field, this.createRelationshipInput(form, descriptor))
+    }
     const save = this.widget("primary", "Create record"); save.type = "submit"; form.append(save)
     form.addEventListener("submit", event => {
       event.preventDefault()
       const fields = Object.fromEntries([...inputs].filter(([, input]) => input.value !== "").map(([name, input]) => [name, input.value]))
       const identity = [definition.name, id.value]
-      this.edit({kind: "create", definition: definition.name, value: id.value, fields}, () => {this.selected = identity})
+      const refs = Object.fromEntries([...relationships].map(([name, read]) => [name, read()]).filter(([, value]) => value !== undefined))
+      this.edit({kind: "create", definition: definition.name, value: id.value, fields, relationships: refs}, () => {this.selected = identity})
     })
     el.replaceChildren(form)
+  }
+  referenceInput(container, descriptor, member, required = true) {
+    const target = this.widget("select")
+    target.required = required
+    target.setAttribute("aria-label", title(descriptor.field) + " target")
+    target.append(new Option("Select target…", ""))
+    descriptor.candidates.forEach(candidate => target.append(new Option(candidate.label + " · " + candidate.id.join(" / "), key(candidate.id))))
+    if (member) target.value = key(member.target)
+    container.append(this.widget("label", "Target"), target)
+    const attrs = html("div", undefined, "cw-create-form")
+    const inputs = new Map()
+    for (const [name, property] of Object.entries(descriptor.attributes || {})) {
+      const input = this.valueInput(property, member?.attributes?.[name], title(descriptor.field) + " " + title(name))
+      attrs.append(this.widget("label", title(name)), input)
+      inputs.set(name, [input, property.required])
+    }
+    const sync = () => {
+      attrs.hidden = target.value === ""
+      for (const [input, mandatory] of inputs.values()) input.required = !!target.value && mandatory
+    }
+    target.addEventListener("change", sync); sync()
+    container.append(attrs)
+    return () => target.value ? {target: JSON.parse(target.value), attributes: Object.fromEntries(
+      [...inputs].filter(([, [input]]) => input.value !== "").map(([name, [input]]) => [name, input.value]))} : undefined
+  }
+  createRelationshipInput(container, descriptor) {
+    const field = html("section", undefined, "cw-member-editor")
+    field.append(html("h4", title(descriptor.field) + (descriptor.required ? " (required)" : "")))
+    container.append(field)
+    if (!descriptor.many) return this.referenceInput(field, descriptor, undefined, descriptor.required)
+    const list = html("div", undefined, "cw-create-form")
+    const rows = new Map()
+    const add = this.button("Add member", () => {
+      const row = html("div", undefined, "cw-member-editor")
+      const read = this.referenceInput(row, descriptor)
+      rows.set(row, read)
+      const remove = this.button("Remove member", () => {rows.delete(row); row.remove()}, "cw-button"); remove.type = "button"
+      row.append(remove)
+      list.append(row)
+    }, "cw-button")
+    add.type = "button"
+    field.append(list)
+    if (descriptor.candidates.length) field.append(add)
+    else field.append(html("p", "No compatible target records.", "cw-muted"))
+    return () => {
+      const members = [...rows.values()].map(read => read()).filter(Boolean)
+      return descriptor.required || members.length ? members : undefined
+    }
+  }
+  singleEditor(container, record, editor) {
+    const field = html("section", undefined, "cw-member-editor")
+    this.section(field, title(editor.field), editor.member ? 1 : 0)
+    if (editor.member) field.append(this.selectButton(editor.member.target))
+    if (editor.writable) {
+      const form = html("form", undefined, "cw-create-form")
+      const read = this.referenceInput(form, editor, editor.member)
+      const set = this.widget("primary", "Set relationship"); set.type = "submit"
+      form.append(set)
+      form.addEventListener("submit", event => {
+        event.preventDefault()
+        const value = read()
+        if (value) this.edit({kind: "relationship", id: record.id, field: editor.field, value})
+      })
+      field.append(form)
+    } else field.append(html("p", "Edit this field in source.", "cw-muted"))
+    if (!editor.required && editor.removable) field.append(this.button("Clear relationship", () =>
+      this.edit({kind: "unset", id: record.id, field: editor.field}), "cw-button"))
+    container.append(field)
   }
   memberEditor(container, record, editor) {
     const field = html("section", undefined, "cw-member-editor")
@@ -501,7 +643,9 @@ export class WorkbenchView {
     field.append(form); container.append(field)
   }
   renderGraph() {
-    const { nodes, edges } = this.projection.chart
+    if (!this.panel("dependency_graph")) return
+    const selected = this.panelSelection("dependency_graph")
+    const { nodes, edges } = this.chart
     const layout = layoutGraph(nodes, edges)
     const drawing = svg("svg", { viewBox: "0 0 " + layout.width + " " + layout.height,
       width: layout.width, height: layout.height, "aria-label": "Directed dependency graph" })
@@ -510,7 +654,7 @@ export class WorkbenchView {
     marker.append(svg("path", {d: "M0 0 L6 3 L0 6 Z", class: "cw-arrow"}))
     defs.append(marker)
     drawing.append(defs)
-    const audit = this.panel("audit_panel")
+    const audit = this.view.analysis || {unconnected: [], reachable: []}
     const unconnected = new Set(audit.unconnected.map(key))
     const reachable = new Set(audit.reachable.map(key))
     for (const edge of edges) {
@@ -522,7 +666,7 @@ export class WorkbenchView {
       const path = svg("path", {d: same(edge.source, edge.target)
         ? "M" + x1 + " " + y1 + " c40 -36 40 36 0 8"
         : "M" + x1 + " " + y1 + " C" + bend + " " + y1 + " " + bend + " " + y2 + " " + x2 + " " + y2,
-        class: "cw-edge" + (same(edge.source, this.selected) || same(edge.target, this.selected) ? " cw-edge-active" : ""),
+        class: "cw-edge" + (same(edge.source, selected) || same(edge.target, selected) ? " cw-edge-active" : ""),
         "marker-end": "url(#cw-arrow)"})
       path.append(svg("title", {}, title(edge.role)))
       drawing.append(path)
@@ -530,17 +674,17 @@ export class WorkbenchView {
     for (const node of nodes) {
       const p = layout.positions.get(key(node.id)), id = key(node.id)
       const g = svg("g", {transform: "translate(" + p.x + " " + p.y + ")", tabindex: 0, role: "button",
-        "aria-label": node.label, "aria-pressed": same(node.id, this.selected),
+        "aria-label": node.label, "aria-pressed": same(node.id, selected),
         "data-node-key": id, class: "cw-node " + (node.kind === "process" ? "cw-node-process" : "cw-node-entity")
-          + (unconnected.has(id) ? " cw-node-isolated" : "") + (same(node.id, this.selected) ? " cw-node-selected" : "")})
+          + (unconnected.has(id) ? " cw-node-isolated" : "") + (same(node.id, selected) ? " cw-node-selected" : "")})
       g.append(svg("rect", {width: p.width, height: p.height, rx: 7}))
       g.append(svg("title", {}, node.label + " · " + node.id.join(" / ")))
       const abbreviated = node.label.length > 21 ? node.label.slice(0, 20) + "…" : node.label
       g.append(svg("text", {x: 10, y: 20, class: "cw-node-label"}, abbreviated))
       g.append(svg("text", {x: 10, y: 36, class: "cw-node-type"}, title(node.id[0]) + (reachable.has(id) ? " · reachable" : "")))
-      g.addEventListener("click", () => this.select(node.id, true))
+      g.addEventListener("click", () => this.selectPanel(node.id, "dependency_graph"))
       g.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.select(node.id, true) }
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.selectPanel(node.id, "dependency_graph") }
       })
       drawing.append(g)
     }
@@ -575,7 +719,8 @@ export class WorkbenchView {
     const definition = (this.projection.definitions || []).find(def => def.name === record.id[0])
     this.section(el, "Properties", definition?.properties.length || 0)
     for (const property of definition?.properties || []) {
-      if (record.fields[property.name] === undefined) continue
+      const modes = data.property_modes?.[property.name]
+      if (!modes?.writable) continue
       const form = html("form", undefined, "cw-inline-form cw-property-form")
       const input = this.valueInput(property, record.fields[property.name], "Edit " + title(property.name))
       const save = this.widget("button", "Set"); save.type = "submit"
@@ -585,13 +730,17 @@ export class WorkbenchView {
         this.edit({kind: "property", id: record.id, field: property.name, value: input.value})
       })
       el.append(form)
+      if (!property.required && modes?.removable) el.append(this.button("Clear " + title(property.name), () =>
+        this.edit({kind: "unset", id: record.id, field: property.name}), "cw-button"))
     }
+    for (const editor of data.single_editors || []) this.singleEditor(el, record, editor)
     for (const editor of data.member_editors || []) this.memberEditor(el, record, editor)
     el.append(this.button("Delete record", () => {
       if (window.confirm("Delete " + this.label(record.id) + " from the current dataset? Earlier revisions retain it.")) {
         this.edit({kind: "delete", id: record.id})
       }
     }, "cw-button cw-danger"))
+    if (!this.panel("content_inspector")) return
     const links = [...data.incoming.map(edge => ({edge, peer: edge.source})),
       ...data.outgoing.map(edge => ({edge, peer: edge.target}))]
     this.section(el, "Direct relationships", links.length)
@@ -600,7 +749,7 @@ export class WorkbenchView {
       row.append(this.selectButton(peer), html("span", title(edge.role), "cw-muted"))
       for (const [attribute, value] of Object.entries(edge.attributes || {})) {
         if (typeof value !== "number") { row.append(html("span", title(attribute) + ": " + String(value))); continue }
-        const index = this.projection.chart.edges.findIndex(candidate => same(candidate.address, edge.address))
+        const index = this.chart.edges.findIndex(candidate => same(candidate.address, edge.address))
         if (index < 0) continue
         const form = html("form", undefined, "cw-inline-form")
         const input = this.widget("input"); input.type = "number"; input.step = "any"; input.value = value
@@ -609,7 +758,7 @@ export class WorkbenchView {
         form.append(this.widget("label", title(attribute)), input, save)
         form.addEventListener("submit", event => {
           event.preventDefault()
-          this.edit({kind: "attribute", edge: index, attribute, value: input.value})
+          this.edit({kind: "attribute", view: this.viewName, edge: index, attribute, value: input.value})
         })
         row.append(form)
       }
@@ -624,21 +773,23 @@ export class WorkbenchView {
     el.append(head)
   }
   renderCoverage() {
+    if (!this.panel("coverage_matrix")) return
     const el = this.targets.coverage
     const table = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
-    for (const name of ["Item", "Inputs", "Uses", "Unconnected peers"]) tr.append(this.tablePart("th", name))
+    for (const name of ["Record", "Inputs", "Uses", "Unconnected peers"]) tr.append(this.tablePart("th", name))
     head.append(tr); table.append(head)
     const body = this.tablePart("tbody")
     for (const row of this.panel("coverage_matrix").rows) {
       const tr = this.tablePart("tr")
-      if (same(row.id, this.selected)) tr.classList.add("cw-selected-row")
-      const label = this.tablePart("td"); label.append(this.selectButton(row.id)); tr.append(label)
+      if (same(row.id, this.panelSelection("coverage_matrix"))) tr.classList.add("cw-selected-row")
+      const label = this.tablePart("td"); label.append(this.button(this.label(row.id), () => this.selectPanel(row.id, "coverage_matrix"))); tr.append(label)
       for (const number of [row.incoming, row.outgoing, row.unconnected_peers.length]) tr.append(this.tablePart("td", String(number)))
       body.append(tr)
     }
     table.append(body); el.replaceChildren(table)
   }
   renderAudit() {
+    if (!this.panel("audit_panel")) return
     const el = this.targets.audit, audit = this.panel("audit_panel")
     el.replaceChildren(html("p", audit.reachable.length + " reachable · " + audit.unreachable.length + " not reached", "cw-muted"))
     for (const [field, label] of [["unconnected", "Unconnected content"], ["missing_producers", "Missing producers / external gates"],

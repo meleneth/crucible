@@ -16,15 +16,12 @@ class WorkbenchPreview
     @domain = @contract.domain
     @grammar = @contract.grammar
     @bench = @contract.workbench
-    # The current browser shell renders one complete linked dependency view.
-    # Fail explicitly rather than accepting a contract the shell cannot render.
-    views = @bench.schema.fetch(:views)
-    valid = views.size == 1 && views.values.first.fetch(:panels).values.map { |panel| panel[:kind] }.sort ==
-      Crucible::WorkbenchViewBuilder::PANEL_KINDS.sort
-    raise Crucible::Invalid, "Browser workbench needs one view with all four panel kinds" unless valid
-    @view_name, view = views.first
-    @projection_name = view.fetch(:projection)
-    @graph_panel = view.fetch(:panels).find { |_, panel| panel[:kind] == :dependency_graph }.first
+    @views = @bench.schema.fetch(:views)
+    raise Crucible::Invalid, "Browser workbench supports at most eight views" if @views.size > 8
+    @views.each_value do |view|
+      kinds = view.fetch(:panels).values.map { |panel| panel.fetch(:kind) }
+      raise Crucible::Invalid, "Browser views support one panel per kind" unless kinds.uniq == kinds
+    end
     @catalog_fields = @domain.schema[:definitions].flat_map do |type, definition|
       definition[:properties].filter_map { |field, spec| [type, field, spec[:catalog]] if spec[:catalog] }
     end
@@ -55,6 +52,11 @@ class WorkbenchPreview
       updated = create_record(document, operation, revision)
     when "property"
       updated = edit_property(document, operation, revision)
+    when "relationship"
+      updated = edit_single_relationship(document, operation, revision)
+    when "unset"
+      key = resolve_key(document, operation[:id])
+      updated = document.unset_field(key, identifier(operation[:field]), expected_revision: revision)
     when "delete"
       key = resolve_key(document, operation[:id])
       raise Crucible::Invalid, "Use the category editor" if key.first == @catalog_definition
@@ -160,15 +162,7 @@ class WorkbenchPreview
     entries = members.map do |member|
       next member if member.is_a?(Integer)
       object!(member, %w[insert token])
-      inserted = object!(member["insert"], %w[target attributes])
-      target = resolve_key(document, inserted["target"])
-      unless Array(descriptor[:target]).include?(target.first)
-        raise Crucible::Invalid, "Incompatible relationship target"
-      end
-      target = descriptor[:target].is_a?(Array) ? target : target.last
-      attributes = descriptor.fetch(:attributes, {})
-      decoded = decode_fields(inserted["attributes"] || {}, attributes)
-      value = attributes.empty? ? target : {target: target, attributes: decoded}
+      value = decode_reference(document, member["insert"], descriptor)
       result = {insert: value}
       result[:token] = identifier(member["token"]) if member.key?("token")
       result
@@ -185,7 +179,25 @@ class WorkbenchPreview
     if catalog_field?(key.first, field)
       require_category!(document, value)
     end
-    document.edit({[key, field] => value}, expected_revision: revision)
+    document.set_field(key, field, value, expected_revision: revision)
+  end
+
+  def decode_reference(document, input, descriptor)
+    object!(input, %w[target attributes])
+    target = resolve_key(document, input["target"])
+    raise Crucible::Invalid, "Incompatible relationship target" unless Array(descriptor[:target]).include?(target.first)
+    target = descriptor[:target].is_a?(Array) ? target : target.last
+    attributes = descriptor.fetch(:attributes, {})
+    decoded = decode_fields(input["attributes"] || {}, attributes)
+    attributes.empty? ? target : {target: target, attributes: decoded}
+  end
+
+  def edit_single_relationship(document, operation, revision)
+    key = resolve_key(document, operation[:id])
+    field = identifier(operation[:field])
+    descriptor = @domain.definition(key.first)[:relationships][field]
+    raise Crucible::Invalid, "Unknown single relationship" unless descriptor && !descriptor[:many]
+    document.set_field(key, field, decode_reference(document, operation[:value], descriptor), expected_revision: revision)
   end
 
   def create_record(document, operation, revision)
@@ -195,8 +207,16 @@ class WorkbenchPreview
     raise Crucible::Invalid, "Use the category editor" if type == @catalog_definition
     fields = decode_fields(operation[:fields], definition[:properties])
     fields.each { |field, value| require_category!(document, value) if catalog_field?(type, field) }
-    if definition[:relationships].values.any? { |descriptor| descriptor[:required] }
-      raise Crucible::Invalid, "This definition needs a required relationship; author it in source"
+    relationships = object!(operation[:relationships] || {}, definition[:relationships].keys.map(&:to_s))
+    definition[:relationships].each do |name, descriptor|
+      next unless relationships.key?(name.to_s)
+      value = relationships[name.to_s]
+      fields[name] = if descriptor[:many]
+        raise Crucible::Invalid, "Expected a bounded relationship collection" unless value.is_a?(Array) && value.size <= MAX_RECORDS
+        value.map { |entry| decode_reference(document, entry, descriptor) }
+      else
+        decode_reference(document, value, descriptor)
+      end
     end
     key = [type, identifier(operation[:value])]
     raise Crucible::Invalid, "Record already exists" if document.workspace.records.key?(key)
@@ -274,20 +294,21 @@ class WorkbenchPreview
 
   def creation_contract(document)
     @domain.schema[:definitions].reject { |type, _| type == @catalog_definition }.map do |type, definition|
-      required_relationships = definition[:relationships].select { |_, descriptor| descriptor[:required] }.keys
       properties = definition[:properties].map do |name, descriptor|
         resolved = @domain.resolve_type(descriptor.fetch(:type))
         property = {name: name, **resolved.merge(descriptor), required: descriptor.fetch(:required, true)}
         property[:choices] = categories(document).map { |entry| {value: entry[:id], label: entry[:display]} } if catalog_field?(type, name)
         property
       end
-      {name: type, creatable: required_relationships.empty?, required_relationships: required_relationships,
-       properties: properties}
+      relationships = definition[:relationships].map { |field, descriptor| document.relationship_contract(field, descriptor) }
+      {name: type, properties: properties, relationships: relationships}
     end
   end
 
   def edit_attribute(document, operation, revision)
-    graph = document.workspace.dependency_graph(@projection_name)
+    view_name = @views.keys.find { |name| name.to_s == operation[:view] }
+    raise Crucible::Invalid, "Unknown workbench view" unless view_name
+    graph = document.workspace.dependency_graph(@views.fetch(view_name).fetch(:projection))
     index = operation[:edge]
     unless index.is_a?(Integer) && index >= 0 && index < graph.edges.size
       raise Crucible::Invalid, "Unknown dependency edge"
@@ -316,11 +337,16 @@ class WorkbenchPreview
     if document.source.bytesize > MAX_SOURCE_BYTES || document.workspace.records.size > MAX_RECORDS
       raise Crucible::Invalid, "Project exceeds workbench source or record limit"
     end
-    snapshot = @bench.snapshot(document, seeds: {@view_name => seeds}, catalog: true)
-    # The chart gem independently validates renderer input.
-    graph = snapshot[:views][@view_name][:panels][@graph_panel][:data]
+    snapshot = @bench.snapshot(document, seeds: @views.keys.to_h { |name| [name, seeds] }, catalog: true)
+    # Every chart is scoped to a named workbench view. The chart IR is also
+    # available to the authoring inspector in views without a graph panel.
+    charts = snapshot[:views].to_h do |name, view|
+      panel = view[:panels].values.find { |entry| entry[:kind] == :dependency_graph }
+      graph = panel ? panel[:data] : document.workspace.dependency_graph(view[:projection]).graph_data
+      [name, Crucible::Charts.graph(view[:projection], **graph)]
+    end
     {source: document.source, revision: document.revision, meta_source: @contract.source, meta_revision: @contract.revision,
      contract: @contract.schema, category_catalog: @catalog_definition, seeds: seeds, snapshot: snapshot, definitions: creation_contract(document), categories: categories(document),
-     chart: Crucible::Charts.graph(@projection_name, **graph)}
+     charts: charts}
   end
 end
