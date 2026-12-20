@@ -16,6 +16,11 @@ curl -fsSLo ruby.tar.gz "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-$ruby_ver
 echo "b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1  ruby.tar.gz" | sha256sum -c -
 mkdir ruby-source
 tar xzf ruby.tar.gz --strip-components=1 -C ruby-source
+# rbwasm supplies top_srcdir and extout for cross-built extensions. When
+# the host Ruby also lives under /usr/local, mkmf otherwise prefers its
+# native headers over the WASI build's generated ruby/config.h.
+sed -i 's/if not \$extmk and File.exist?(($hdrdir/if not $extmk and !ENV["extout"] and File.exist?(($hdrdir/' ruby-source/lib/mkmf.rb
+grep -Fq 'and !ENV["extout"]' ruby-source/lib/mkmf.rb
 cat > Gemfile <<GEMS
 source "https://rubygems.org"
 gem "ruby_wasm", "= $bridge_version"
