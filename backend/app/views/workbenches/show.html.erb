@@ -33,6 +33,7 @@
     <%= render RetroUI::Rails::TabsComponent.new(default_value: "records") do %>
       <%= render RetroUI::Rails::TabsListComponent.new(html_options: {aria: {label: "Project workspace"}, class: "cw-tabs"}) do %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "records", text: "Records", active: true, html_options: {id: "cw-trigger-records", aria: {controls: "cw-tab-records"}}) %>
+        <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "design", text: "Design", active: false, html_options: {id: "cw-trigger-design", aria: {controls: "cw-tab-design"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "categories", text: "Categories", active: false, html_options: {id: "cw-trigger-categories", aria: {controls: "cw-tab-categories"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "dependencies", text: "Analysis", active: false, html_options: {id: "cw-trigger-dependencies", aria: {controls: "cw-tab-dependencies"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "meta", text: "Meta-DSL", active: false, html_options: {id: "cw-trigger-meta", aria: {controls: "cw-tab-meta"}}) %>
@@ -49,6 +50,9 @@
       <div class="cw-create" data-workbench-target="create"></div>
     <% end %>
       </div>
+    <% end %>
+    <%= render RetroUI::Rails::TabsContentComponent.new(value: "design", active: false, html_options: {id: "cw-tab-design", aria: {labelledby: "cw-trigger-design"}, class: "cw-tab-content"}) do %>
+      <div class="cw-tab-grid" data-workbench-target="projectSurface"></div>
     <% end %>
     <%= render RetroUI::Rails::TabsContentComponent.new(value: "categories", active: false, html_options: {id: "cw-tab-categories", aria: {labelledby: "cw-trigger-categories"}, class: "cw-tab-content"}) do %>
       <div class="cw-tab-grid">

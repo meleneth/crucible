@@ -421,3 +421,47 @@ test("the design lab renders its authored surface rather than the bootstrap surf
   view.renderMetaEditor()
   assert.deepEqual(seen[1], [canonical, false])
 })
+
+test("project surface binds filtered lists and creation to the current view and selection", () => {
+  const {view, source, meta} = setup()
+  view.data = fixture()
+  source.value = view.data.source; meta.value = view.data.meta_source
+  view.viewName = "materials"
+  view.selected = iron
+  const itemData = {record: {id: iron}}
+  const actionData = {record: {id: ["action", "smelt"]}}
+  view.data.snapshot.views.materials.inspectors = [
+    {id: iron, data: itemData}, {id: ["action", "smelt"], data: actionData}
+  ]
+  view.data.definitions = [{name: "item"}, {name: "action"}]
+  const previousDocument = globalThis.document
+  const element = tag => ({tag, dataset: {}, children: [], append(...children) {this.children.push(...children)}, replaceChildren(...children) {this.children = children}})
+  globalThis.document = {createElement: element}
+  view.widget = kind => element(kind)
+  const rendered = []
+  view.renderContent = (_, summary, entries, state, select) => rendered.push({entries, state, select})
+  view.renderCreate = (_, definitions, state) => rendered.push({definitions, state})
+  view.renderRecordProperties = (_, record) => rendered.push({record})
+  view.select = id => {view.selected = id}
+  const root = {widget: "layout", binding: "columns", visible: "always", children: [
+    {id: "materials", widget: "record_list", binding: "records", command: "select", visible: "always", definition: "item"},
+    {id: "new_action", widget: "record_create", binding: "definitions", command: "create", visible: "always", definition: "action"},
+    {id: "properties", widget: "record_properties", binding: "record", command: "edit_properties", visible: "selected", definition: "item"}
+  ]}
+  try {
+    const parent = element("div")
+    view.renderEditorComposition(parent, root, view.projectEditorEnvironment())
+    assert.deepEqual(rendered[0].entries.map(entry => entry.id), [iron])
+    assert.deepEqual(rendered[1].definitions, [{name: "action"}])
+    assert.equal(rendered[2].record, itemData)
+    assert.notEqual(rendered[0].state, rendered[1].state)
+    rendered[0].select(iron)
+    assert.equal(view.selected, iron)
+    view.selected = ["action", "smelt"]
+    rendered.length = 0
+    view.renderEditorComposition(element("div"), root, view.projectEditorEnvironment())
+    assert.equal(rendered.length, 2) // selection does not match the property filter
+    meta.value = "unvalidated meta source"
+    assert.equal(view.projectEditorEnvironment().visibility.stale, true)
+  } finally {globalThis.document = previousDocument}
+})

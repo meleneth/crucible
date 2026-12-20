@@ -86,6 +86,7 @@ export class WorkbenchView {
     this.draftProjection = null
     this.metaEditor = null
     this.metaPath = []
+    this.surfaceStates = new Map()
   }
 
   widget(name, text, cls) {
@@ -162,7 +163,7 @@ export class WorkbenchView {
       if (!this.disposed) this.setBusy(false)
     }
   }
-  reset() { return this.request(this.urls.initial, undefined, () => { this.selected = null; this.viewSelections.clear(); this.panelSelections.clear() }) }
+  reset() { return this.request(this.urls.initial, undefined, () => { this.selected = null; this.viewSelections.clear(); this.panelSelections.clear(); this.surfaceStates.clear() }) }
   apply() {
     if (!this.data) return
     return this.request(this.urls.preview, { source: this.targets.source.value, meta_source: this.targets.metaSource.value, seeds: this.pendingSeeds ?? this.data.seeds, expected_revision_id: this.data.revision_id })
@@ -188,6 +189,7 @@ export class WorkbenchView {
     if (!this.data || this.busy || this.disposed) return
     this.cancelDraft()
     if (this.targets.metaEditor && this.metaEditor?.source !== this.targets.metaSource.value) this.renderMetaEditor()
+    if (this.targets.projectSurface && this.surfaceCurrent !== this.projectSurfaceCurrent()) this.renderProjectSurface()
     if (!this.dirty) {
       if (this.draftProjection) { this.draftProjection = null; this.render() }
       this.status("Saved revision " + this.data.revision_number + " · " + this.data.revision.slice(0, 10))
@@ -280,15 +282,16 @@ export class WorkbenchView {
   panelSelection(kind) {
     return this.view.shared_selection ? this.selected : this.panelSelections.get(key([this.viewName, kind]))
   }
-  selectPanel(id, kind) {
+  selectPanel(id, kind, focusGraph = true) {
     if (!this.data || this.busy) return
-    if (this.view.shared_selection) return this.select(id, kind === "dependency_graph")
+    if (this.view.shared_selection) return this.select(id, focusGraph && kind === "dependency_graph")
     this.panelSelections.set(key([this.viewName, kind]), id)
     if (kind === "dependency_graph") {
       this.renderGraph()
       const node = [...this.targets.graph.querySelectorAll("[data-node-key]")].find(el => el.dataset.nodeKey === key(id))
-      node?.focus()
+      if (focusGraph) node?.focus()
     } else if (kind === "coverage_matrix") this.renderCoverage()
+    this.renderProjectSurface()
   }
   get projection() { return this.draftProjection || this.data }
   get views() { return this.projection?.snapshot?.views || {} }
@@ -369,6 +372,7 @@ export class WorkbenchView {
       this.renderAnalysisLayout()
     }
     for (const region of regions) this["render" + region[0].toUpperCase() + region.slice(1)]()
+    this.renderProjectSurface()
   }
   async metaAction(operation) {
     if (!this.data || this.busy || this.disposed) return
@@ -591,7 +595,8 @@ export class WorkbenchView {
     const invoke = values => environment.commands[component.command]?.(data, values)
     switch (component.widget) {
       case "layout": {
-        const group = html("div", undefined, component.binding === "detail" ? "cw-meta-detail" : "cw-editor-stack")
+        const group = html("div", undefined, component.binding === "detail" ? "cw-meta-detail" : component.binding === "columns" ? "cw-editor-columns" : "cw-editor-stack")
+        if (component.display) group.append(html("h3", component.display))
         for (const child of component.children) this.renderEditorComposition(group, child, environment)
         container.append(group)
         break
@@ -617,6 +622,8 @@ export class WorkbenchView {
       case "picker":
         if (data) this.renderEditorPicker(container, component, data, invoke)
         break
+      default:
+        environment.renderers?.[component.widget]?.(container, component, data, invoke)
     }
   }
   renderEditorTree(container, component, data, choose) {
@@ -661,6 +668,74 @@ export class WorkbenchView {
     el.replaceChildren()
     if (surface) this.renderEditorComposition(el, surface, this.metaEditorEnvironment(current))
   }
+  surfaceState(component) {
+    const identity = key([this.viewName, component.id, component.widget, component.definition])
+    if (!this.surfaceStates.has(identity)) this.surfaceStates.set(identity, {contentFilter: "", createType: null})
+    return this.surfaceStates.get(identity)
+  }
+  projectSurfaceCurrent() {
+    return !this.dirty || (this.draftProjection?.source === this.targets.source.value &&
+      this.draftProjection?.meta_source === this.targets.metaSource.value &&
+      same(this.draftProjection?.seeds, this.pendingSeeds ?? this.data.seeds))
+  }
+  projectEditorEnvironment() {
+    const record = this.view.inspectors?.find(entry => same(entry.id, this.selected))?.data
+    const current = this.projectSurfaceCurrent()
+    const card = (container, component, render) => {
+      const shell = this.widget("card")
+      shell.dataset.componentId = component.id
+      shell.append(html("h2", component.display || title(component.widget), "cw-surface-heading"))
+      const body = html("div", undefined, "cw-surface-body")
+      shell.append(body); container.append(shell)
+      render(body)
+    }
+    const match = (component, entry) => !component.definition || entry?.record?.id[0] === component.definition
+    const recordCard = (container, component, data, render) => card(container, component, el => {
+      if (!data?.record || !match(component, data)) {
+        el.append(html("p", component.definition ? "Select a " + title(component.definition) + " record." : "Select a record.", "cw-muted"))
+      } else render(el, data)
+    })
+    return {
+      visibility: {always: true, selected: !!record, current, stale: !current},
+      bindings: {records: this.view.inspectors || [], definitions: this.projection.definitions || [], record,
+        graph: this.chart, coverage: this.panel("coverage_matrix"), audit: this.panel("audit_panel"), seeds: this.pendingSeeds ?? this.data.seeds, categories: this.projection.categories || []},
+      commands: {select: (_, id) => this.select(id)},
+      renderers: {
+        record_list: (container, component, entries, select) => card(container, component, el =>
+          this.renderContent(el, null, entries.filter(entry => !component.definition || entry.id[0] === component.definition), this.surfaceState(component), select)),
+        record_create: (container, component, definitions) => card(container, component, el =>
+          this.renderCreate(el, definitions.filter(def => !component.definition || def.name === component.definition), this.surfaceState(component))),
+        record_inspector: (container, component, data) => recordCard(container, component, data, (el, record) => this.renderInspector(el, record)),
+        record_properties: (container, component, data) => recordCard(container, component, data, (el, record) => this.renderRecordProperties(el, record)),
+        record_relationships: (container, component, data) => recordCard(container, component, data, (el, record) => this.renderRecordRelationships(el, record)),
+        record_progression: (container, component, data) => recordCard(container, component, data, (el, record) => {
+          if (record.progression) this.renderProgression(el, record.progression)
+          else el.append(html("p", "No progression data for this record.", "cw-muted"))
+        }),
+        dependency_graph: (container, component) => card(container, component, el => {
+          el.classList.add("cw-graph-scroll")
+          this.renderGraph(el, null, "cw-surface-arrow-" + component.id, false)
+        }),
+        coverage_matrix: (container, component) => card(container, component, el => {
+          el.classList.add("cw-table-scroll"); this.renderCoverage(el, false)
+        }),
+        audit_panel: (container, component) => card(container, component, el => this.renderAudit(el)),
+        starting_resources: (container, component) => card(container, component, el => this.renderSeeds(el)),
+        category_editor: (container, component) => card(container, component, el => this.renderCategories(el))
+      }
+    }
+  }
+  renderProjectSurface() {
+    const el = this.targets.projectSurface
+    if (!el || !this.projection) return
+    this.surfaceCurrent = this.projectSurfaceCurrent()
+    el.replaceChildren()
+    if (!this.view.surface) {
+      el.append(html("p", "Declare a surface in this view's Meta-DSL to compose a project-specific design tool.", "cw-muted"))
+      return
+    }
+    this.renderEditorComposition(el, this.view.surface, this.projectEditorEnvironment())
+  }
   renderMetaSummary() {
     const el = this.targets.metaSummary
     const contract = this.projection?.contract
@@ -681,27 +756,26 @@ export class WorkbenchView {
       for (const name of names) el.append(html("p", title(name)))
     }
   }
-  renderContent() {
-    const el = this.targets.content
-    const entries = (this.view.inspectors || []).filter(entry => entry.id[0] !== this.projection.category_catalog)
+  renderContent(el = this.targets.content, summary = this.targets.contentSummary, entries = this.view.inspectors || [], state = this, select = id => this.select(id)) {
+    entries = entries.filter(entry => entry.id[0] !== this.projection.category_catalog)
     const search = this.widget("input", undefined, "cw-content-search")
-    search.type = "search"; search.placeholder = "Filter records"; search.value = this.contentFilter
+    search.type = "search"; search.placeholder = "Filter records"; search.value = state.contentFilter
     search.setAttribute("aria-label", "Filter content")
     const list = html("div", undefined, "cw-content-list")
     const renderList = () => {
       list.replaceChildren()
-      const query = this.contentFilter.toLowerCase()
+      const query = state.contentFilter.toLowerCase()
       const filtered = entries.filter(entry => (this.label(entry.id) + " " + entry.id.join(" ")).toLowerCase().includes(query))
-      this.targets.contentSummary.textContent = filtered.length + " / " + entries.length
+      if (summary) summary.textContent = filtered.length + " / " + entries.length
       for (const entry of filtered) {
         const row = html("div", undefined, "cw-content-row" + (same(entry.id, this.selected) ? " cw-selected-row" : ""))
-        row.append(this.selectButton(entry.id), html("span", entry.id[0] + " · " + entry.id[1], "cw-muted"))
+        row.append(this.button(this.label(entry.id), () => select(entry.id)), html("span", entry.id[0] + " · " + entry.id[1], "cw-muted"))
         if (!entry.data.in_projection) row.append(this.widget("warning", "Outside graph"))
         list.append(row)
       }
       if (!filtered.length) list.append(html("p", "No matching records.", "cw-muted"))
     }
-    search.addEventListener("input", () => { this.contentFilter = search.value; renderList() })
+    search.addEventListener("input", () => { state.contentFilter = search.value; renderList() })
     el.replaceChildren(search, list); renderList()
   }
   // Render primitive input controls from the compiled descriptor. Values
@@ -726,8 +800,7 @@ export class WorkbenchView {
     if (value !== undefined && value !== null) input.value = String(value)
     return input
   }
-  renderCategories() {
-    const el = this.targets.categories
+  renderCategories(el = this.targets.categories) {
     if (!el) return
     if (!this.projection.category_catalog) { el.replaceChildren(html("p", "No category catalog declared in the meta-DSL.", "cw-muted")); return }
     const entries = this.projection.categories || []
@@ -768,19 +841,17 @@ export class WorkbenchView {
       el.append(row)
     }
   }
-  renderCreate() {
-    const el = this.targets.create
-    const definitions = this.projection.definitions || []
+  renderCreate(el = this.targets.create, definitions = this.projection.definitions || [], state = this) {
     if (!definitions.length) { el.replaceChildren(html("p", "No authorable definitions.", "cw-muted")); return }
-    if (!definitions.some(definition => definition.name === this.createType)) this.createType = definitions[0].name
+    if (!definitions.some(definition => definition.name === state.createType)) state.createType = definitions[0].name
     const type = this.widget("select")
     type.setAttribute("aria-label", "Record definition")
     definitions.forEach(definition => type.append(new Option(title(definition.name), definition.name)))
-    type.value = this.createType
+    type.value = state.createType
     const form = html("form", undefined, "cw-create-form")
     form.append(this.widget("label", "Definition"), type)
-    const definition = definitions.find(candidate => candidate.name === this.createType)
-    type.addEventListener("change", () => { this.createType = type.value; this.renderCreate() })
+    const definition = definitions.find(candidate => candidate.name === state.createType)
+    type.addEventListener("change", () => { state.createType = type.value; this.renderCreate(el, definitions, state) })
     if (definition.properties.some(property => property.required && property.choices?.length === 0)) {
       form.append(html("p", "Create a category in the Categories tab first.", "cw-muted"))
       el.replaceChildren(form); return
@@ -941,7 +1012,7 @@ export class WorkbenchView {
     })
     field.append(form); container.append(field)
   }
-  renderGraph() {
+  renderGraph(el = this.targets.graph, summary = this.targets.summary, markerId = "cw-arrow", focusGraph = true) {
     if (!this.panel("dependency_graph")) return
     const selected = this.panelSelection("dependency_graph")
     const { nodes, edges } = this.chart
@@ -949,7 +1020,7 @@ export class WorkbenchView {
     const drawing = svg("svg", { viewBox: "0 0 " + layout.width + " " + layout.height,
       width: layout.width, height: layout.height, "aria-label": "Directed dependency graph" })
     const defs = svg("defs")
-    const marker = svg("marker", {id: "cw-arrow", markerWidth: 7, markerHeight: 7, refX: 6, refY: 3, orient: "auto"})
+    const marker = svg("marker", {id: markerId, markerWidth: 7, markerHeight: 7, refX: 6, refY: 3, orient: "auto"})
     marker.append(svg("path", {d: "M0 0 L6 3 L0 6 Z", class: "cw-arrow"}))
     defs.append(marker)
     drawing.append(defs)
@@ -966,7 +1037,7 @@ export class WorkbenchView {
         ? "M" + x1 + " " + y1 + " c40 -36 40 36 0 8"
         : "M" + x1 + " " + y1 + " C" + bend + " " + y1 + " " + bend + " " + y2 + " " + x2 + " " + y2,
         class: "cw-edge" + (same(edge.source, selected) || same(edge.target, selected) ? " cw-edge-active" : ""),
-        "marker-end": "url(#cw-arrow)"})
+        "marker-end": "url(#" + markerId + ")"})
       path.append(svg("title", {}, title(edge.role)))
       drawing.append(path)
     }
@@ -981,20 +1052,18 @@ export class WorkbenchView {
       const abbreviated = node.label.length > 21 ? node.label.slice(0, 20) + "…" : node.label
       g.append(svg("text", {x: 10, y: 20, class: "cw-node-label"}, abbreviated))
       g.append(svg("text", {x: 10, y: 36, class: "cw-node-type"}, title(node.id[0]) + (reachable.has(id) ? " · reachable" : "")))
-      g.addEventListener("click", () => this.selectPanel(node.id, "dependency_graph"))
+      g.addEventListener("click", () => this.selectPanel(node.id, "dependency_graph", focusGraph))
       g.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.selectPanel(node.id, "dependency_graph") }
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.selectPanel(node.id, "dependency_graph", focusGraph) }
       })
       drawing.append(g)
     }
-    this.targets.graph.replaceChildren(drawing)
-    if (!nodes.length) this.targets.graph.append(html("p", "No dependency nodes in this source."))
-    this.targets.summary.textContent = nodes.length + " nodes · " + edges.length + " edges"
+    el.replaceChildren(drawing)
+    if (!nodes.length) el.append(html("p", "No dependency nodes in this source."))
+    if (summary) summary.textContent = nodes.length + " nodes · " + edges.length + " edges"
   }
-  renderInspector() {
-    const el = this.targets.inspector
+  renderInspector(el = this.targets.inspector, data = this.view.inspectors?.find(entry => same(entry.id, this.selected))?.data) {
     el.replaceChildren()
-    const data = this.view.inspectors?.find(entry => same(entry.id, this.selected))?.data
     if (!data?.record) { el.append(html("p", "Select a node.", "cw-muted")); return }
     const record = data.record, node = this.node(record.id)
     el.append(html("h3", this.label(record.id)), html("p", record.id.join(" / "), "cw-muted"))
@@ -1015,25 +1084,8 @@ export class WorkbenchView {
       el.append(this.button(seeded ? "Remove starting resource" : "Add starting resource", () =>
         this.changeSeeds(seeded ? seeds.filter(id => !same(id, record.id)) : [...seeds, record.id]), "cw-button"))
     }
-    const definition = (this.projection.definitions || []).find(def => def.name === record.id[0])
-    this.section(el, "Properties", definition?.properties.length || 0)
-    for (const property of definition?.properties || []) {
-      const modes = data.property_modes?.[property.name]
-      if (!modes?.writable) continue
-      const form = html("form", undefined, "cw-inline-form cw-property-form")
-      const input = this.valueInput(property, record.fields[property.name], "Edit " + title(property.name))
-      const save = this.widget("button", "Set"); save.type = "submit"
-      form.append(this.widget("label", title(property.name)), input, save)
-      form.addEventListener("submit", event => {
-        event.preventDefault()
-        this.edit({kind: "property", id: record.id, field: property.name, value: input.value})
-      })
-      el.append(form)
-      if (!property.required && modes?.removable) el.append(this.button("Clear " + title(property.name), () =>
-        this.edit({kind: "unset", id: record.id, field: property.name}), "cw-button"))
-    }
-    for (const editor of data.single_editors || []) this.singleEditor(el, record, editor)
-    for (const editor of data.member_editors || []) this.memberEditor(el, record, editor)
+    this.renderRecordProperties(el, data)
+    this.renderRecordRelationships(el, data)
     el.append(this.button("Delete record", () => {
       if (window.confirm("Delete " + this.label(record.id) + " from the current dataset? Earlier revisions retain it.")) {
         this.edit({kind: "delete", id: record.id})
@@ -1068,6 +1120,31 @@ export class WorkbenchView {
     this.renderRecordLinks(el, "Downstream uses (structural)", data.downstream)
     this.renderRecordLinks(el, "Unconnected peers", data.unconnected_peers)
     this.renderRecordLinks(el, "Adjacent peers (all)", data.peers)
+  }
+  renderRecordProperties(el, data) {
+    const record = data.record
+    const definition = (this.projection.definitions || []).find(def => def.name === record.id[0])
+    this.section(el, "Properties", definition?.properties.length || 0)
+    for (const property of definition?.properties || []) {
+      const modes = data.property_modes?.[property.name]
+      if (!modes?.writable) continue
+      const form = html("form", undefined, "cw-inline-form cw-property-form")
+      const input = this.valueInput(property, record.fields[property.name], "Edit " + title(property.name))
+      const save = this.widget("button", "Set"); save.type = "submit"
+      form.append(this.widget("label", title(property.name)), input, save)
+      form.addEventListener("submit", event => {
+        event.preventDefault()
+        this.edit({kind: "property", id: record.id, field: property.name, value: input.value})
+      })
+      el.append(form)
+      if (!property.required && modes?.removable) el.append(this.button("Clear " + title(property.name), () =>
+        this.edit({kind: "unset", id: record.id, field: property.name}), "cw-button"))
+    }
+  }
+  renderRecordRelationships(el, data) {
+    const record = data.record
+    for (const editor of data.single_editors || []) this.singleEditor(el, record, editor)
+    for (const editor of data.member_editors || []) this.memberEditor(el, record, editor)
   }
   renderRecordLinks(el, name, ids) {
     this.section(el, name, ids.length)
@@ -1121,9 +1198,8 @@ export class WorkbenchView {
     head.append(html("span", String(count), "cw-count"))
     el.append(head)
   }
-  renderCoverage() {
+  renderCoverage(el = this.targets.coverage, focusGraph = true) {
     if (!this.panel("coverage_matrix")) return
-    const el = this.targets.coverage
     const table = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
     for (const name of ["Record", "Inputs", "Uses", "Upstream", "Downstream", "Unconnected peers"]) tr.append(this.tablePart("th", name))
     head.append(tr); table.append(head)
@@ -1131,15 +1207,15 @@ export class WorkbenchView {
     for (const row of this.panel("coverage_matrix").rows) {
       const tr = this.tablePart("tr")
       if (same(row.id, this.panelSelection("coverage_matrix"))) tr.classList.add("cw-selected-row")
-      const label = this.tablePart("td"); label.append(this.button(this.label(row.id), () => this.selectPanel(row.id, "coverage_matrix"))); tr.append(label)
+      const label = this.tablePart("td"); label.append(this.button(this.label(row.id), () => this.selectPanel(row.id, "coverage_matrix", focusGraph))); tr.append(label)
       for (const number of [row.incoming, row.outgoing, row.upstream, row.downstream, row.unconnected_peers.length]) tr.append(this.tablePart("td", String(number)))
       body.append(tr)
     }
     table.append(body); el.replaceChildren(table)
   }
-  renderAudit() {
+  renderAudit(el = this.targets.audit) {
     if (!this.panel("audit_panel")) return
-    const el = this.targets.audit, audit = this.panel("audit_panel")
+    const audit = this.panel("audit_panel")
     el.replaceChildren(html("p", audit.reachable.length + " reachable · " + audit.unreachable.length + " not reached", "cw-muted"))
     const blocked = (audit.progression || []).filter(entry => entry.kind === "process" && entry.state === "blocked")
     this.section(el, "Blocked processes", blocked.length)
@@ -1164,8 +1240,8 @@ export class WorkbenchView {
       }
     }
   }
-  renderSeeds() {
-    const el = this.targets.seeds, seeds = this.pendingSeeds ?? this.data.seeds
+  renderSeeds(el = this.targets.seeds) {
+    const seeds = this.pendingSeeds ?? this.data.seeds
     el.replaceChildren()
     if (!seeds.length) el.append(html("p", "No starting resources. Select an entity to add one.", "cw-muted"))
     for (const seed of seeds) {

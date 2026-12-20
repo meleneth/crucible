@@ -120,6 +120,17 @@ module Crucible
             coverage_matrix
             audit_panel
             synchronize_selection
+            surface do
+              layout :workspace do
+                layout :editing, binding: :columns do
+                  component :catalog, widget: :record_list, binding: :records, command: :select, definition: :resource, display: "Resources"
+                  component :create, widget: :record_create, binding: :definitions, command: :create, definition: :resource, display: "New record"
+                  component :properties, widget: :record_properties, binding: :record, command: :edit_properties, display: "Selected properties"
+                end
+                component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Dependencies"
+                component :audit, widget: :audit_panel, binding: :audit, display: "Progression audit"
+              end
+            end
           end
         end
       META
@@ -169,6 +180,17 @@ module Crucible
             coverage_matrix
             audit_panel
             synchronize_selection
+            surface do
+              layout :workspace do
+                layout :editing, binding: :columns do
+                  component :catalog, widget: :record_list, binding: :records, command: :select, definition: :material, display: "Materials"
+                  component :create, widget: :record_create, binding: :definitions, command: :create, definition: :material, display: "New record"
+                  component :properties, widget: :record_properties, binding: :record, command: :edit_properties, display: "Selected properties"
+                end
+                component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Dependencies"
+                component :audit, widget: :audit_panel, binding: :audit, display: "Progression audit"
+              end
+            end
           end
         end
       META
@@ -281,6 +303,26 @@ module Crucible
             coverage_matrix
             audit_panel
             synchronize_selection
+            surface do
+              layout :workspace do
+                layout :catalogs, binding: :columns do
+                  component :materials, widget: :record_list, binding: :records, command: :select, definition: :item, display: "Materials"
+                  component :actions, widget: :record_list, binding: :records, command: :select, definition: :action, display: "Production actions"
+                end
+                layout :editing, binding: :columns do
+                  component :new_material, widget: :record_create, binding: :definitions, command: :create, definition: :item, display: "New material"
+                  component :properties, widget: :record_properties, binding: :record, command: :edit_properties, display: "Selected properties"
+                  component :relationships, widget: :record_relationships, binding: :record, command: :edit_relationships, display: "Selected relationships"
+                end
+                component :progression, widget: :record_progression, binding: :record, display: "Acquisition"
+                component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
+                component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
+                layout :checks, binding: :columns do
+                  component :coverage, widget: :coverage_matrix, binding: :coverage, command: :select, display: "Material coverage"
+                  component :blockers, widget: :audit_panel, binding: :audit, display: "Progression audit"
+                end
+              end
+            end
           end
         end
       META
@@ -397,6 +439,26 @@ module Crucible
           coverage_matrix
           audit_panel
           synchronize_selection
+          surface do
+            layout :workspace do
+              layout :catalogs, binding: :columns do
+                component :materials, widget: :record_list, binding: :records, command: :select, definition: :item, display: "Materials"
+                component :actions, widget: :record_list, binding: :records, command: :select, definition: :action, display: "Production actions"
+              end
+              layout :editing, binding: :columns do
+                component :new_material, widget: :record_create, binding: :definitions, command: :create, definition: :item, display: "New material"
+                component :properties, widget: :record_properties, binding: :record, command: :edit_properties, display: "Selected properties"
+                component :relationships, widget: :record_relationships, binding: :record, command: :edit_relationships, display: "Selected relationships"
+              end
+              component :progression, widget: :record_progression, binding: :record, display: "Acquisition"
+              component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
+              component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
+              layout :checks, binding: :columns do
+                component :coverage, widget: :coverage_matrix, binding: :coverage, command: :select, display: "Material coverage"
+                component :blockers, widget: :audit_panel, binding: :audit, display: "Progression audit"
+              end
+            end
+          end
         end
       end
     end

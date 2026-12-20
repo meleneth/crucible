@@ -17,16 +17,50 @@ module Crucible
       form: [[:selection, :replace]],
       picker: [[:children, :insert]]
     }.freeze
+    PROJECT_PRIMITIVES = {
+      layout: [[:stack, nil], [:detail, nil], [:columns, nil]],
+      message: [[:none, nil]],
+      record_list: [[:records, :select]],
+      record_create: [[:definitions, :create]],
+      record_inspector: [[:record, :edit_record]],
+      record_properties: [[:record, :edit_properties]],
+      record_relationships: [[:record, :edit_relationships]],
+      record_progression: [[:record, nil]],
+      dependency_graph: [[:graph, :select]],
+      coverage_matrix: [[:coverage, :select]],
+      audit_panel: [[:audit, nil]],
+      starting_resources: [[:seeds, :change_seeds]],
+      category_editor: [[:categories, :edit_categories]]
+    }.freeze
+    FILTERABLE = %i[record_list record_create record_inspector record_properties record_relationships record_progression].freeze
     CONDITIONS = %i[always current stale selected can_insert].freeze
 
-    def self.project(records)
+    def self.project(records, profile: :meta, domain: nil)
+      unless profile == :meta || (profile == :project && domain.is_a?(Domain))
+        raise Invalid, "Invalid editor composition profile"
+      end
+      primitives = profile == :project ? PROJECT_PRIMITIVES : PRIMITIVES
       surfaces = records.filter_map { |(type, id), fields| [id, fields] if type == :editor_surface }.to_h
       components = records.filter_map { |(type, id), fields| [id, fields] if type == :editor_component }.to_h
       raise Invalid, "Editor composition exceeds component limit" if components.size > MAX_COMPONENTS
       components.each do |id, fields|
-        unless surfaces.key?(fields[:surface]) && PRIMITIVES.fetch(fields[:widget], []).include?([fields[:binding], fields[:command]]) &&
+        unless surfaces.key?(fields[:surface]) && primitives.fetch(fields[:widget], []).include?([fields[:binding], fields[:command]]) &&
                CONDITIONS.include?(fields[:visible]) && fields[:position].is_a?(Integer) && fields[:position] >= 0
           raise Invalid, "Invalid editor component #{id}: widget, binding, command or visibility"
+        end
+        if fields.key?(:definition)
+          unless profile == :project && FILTERABLE.include?(fields[:widget]) && domain.schema[:definitions].key?(fields[:definition])
+            raise Invalid, "Invalid editor definition filter for #{id}"
+          end
+          catalog_definitions = domain.schema[:definitions].values.flat_map do |definition|
+            definition[:properties].values.filter_map { |property| property[:catalog] }
+          end
+          if catalog_definitions.include?(fields[:definition])
+            raise Invalid, "Use category_editor for catalog definitions"
+          end
+        end
+        if profile == :project && fields[:visible] == :can_insert
+          raise Invalid, "Invalid project editor visibility for #{id}"
         end
         parent = components[fields[:parent]]
         if %i[display submit confirmation].any? { |field| fields.key?(field) && !fields[field].is_a?(String) }
@@ -61,7 +95,7 @@ module Crucible
           positions = children.map { |_, child| child[:position] }
           raise Invalid, "Duplicate editor sibling positions" unless positions.uniq == positions
           ordered = children.sort_by { |_, child| child[:position] }
-          fields.slice(:widget, :binding, :command, :visible, :display, :submit, :confirmation).merge(
+          fields.slice(:widget, :binding, :command, :visible, :display, :submit, :confirmation, :definition).merge(
             id: component_id, children: ordered.map { |child| visit.call(child, depth + 1) })
         end
         root = visit.call(roots.first, 0)

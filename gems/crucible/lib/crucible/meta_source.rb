@@ -25,7 +25,9 @@ module Crucible
       entry: {target: nil, attribute: nil},
       affordances: {register: nil},
       workbench: {view: :view},
-      view: WorkbenchViewBuilder::PANEL_KINDS.to_h { |kind| [kind, nil] }.merge(synchronize_selection: nil)
+      view: WorkbenchViewBuilder::PANEL_KINDS.to_h { |kind| [kind, nil] }.merge(synchronize_selection: nil, surface: :surface),
+      surface: {layout: :layout},
+      layout: {layout: :layout, component: nil}
     })
     attr_reader :source, :revision, :vocabulary, :domain, :grammar, :workbench
 

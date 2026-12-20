@@ -8,7 +8,7 @@ require "crucible/charts"
 # ProjectWorkspace service owns persistence; no authored Ruby is evaluated.
 class WorkbenchPreview
   MAX_SOURCE_BYTES = 64 * 1024
-  MAX_RECORDS = 200
+  MAX_RECORDS = 256
   DEFAULT_SEEDS = [%i[item ore], %i[item coal], %i[milestone smithing_20], %i[milestone forge]].freeze
 
   def initialize(meta_source: Crucible::Labs.rovlem_meta_source)

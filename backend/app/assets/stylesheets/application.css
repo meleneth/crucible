@@ -151,3 +151,8 @@ a.cw-button { text-decoration: none; }
 .cw-meta-detail { display: grid; gap: 10px; padding-top: 12px; }
 
 .cw-editor-stack { display: grid; gap: 10px; }
+.cw-editor-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; align-items: start; }
+.cw-editor-columns > * { min-width: 0; }
+.cw-surface-card { min-width: 0; }
+.cw-surface-heading { padding: 8px 12px; border-bottom: 2px solid var(--cw-border); }
+.cw-surface-body { padding: 12px; min-width: 0; }

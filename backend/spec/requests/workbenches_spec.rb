@@ -369,6 +369,20 @@ RSpec.describe "Persistent project workbench", type: :request do
     submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
   end
 
+  it "projects and persists authored project design surfaces with normal revision locking" do
+    project = create_project
+    first = head(project)
+    expect(first.dig("snapshot", "views", "materials", "surface", "id")).to eq("workspace")
+    candidate = first.fetch("meta_source").sub('display: "Production actions"', 'display: "Recipes"')
+    post "/projects/#{project.id}/save_source", params: {source: first.fetch("source"), meta_source: candidate,
+      seeds: first.fetch("seeds"), expected_revision_id: first.fetch("revision_id")}, as: :json
+    expect(response).to have_http_status(:ok)
+    updated = head(project)
+    expect(updated.dig("snapshot", "views", "materials", "surface", "children", 0, "children", 1, "display")).to eq("Recipes")
+    expect(updated.fetch("source")).to eq(first.fetch("source"))
+    expect(project.revisions.count).to eq(2)
+  end
+
   it "previews and persists the language lab's authored editor composition" do
     project = create_project(name: "Language design", starter: "meta_language")
     first = head(project)

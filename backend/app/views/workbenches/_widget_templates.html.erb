@@ -40,3 +40,7 @@
     <% end %>
   <% end %>
 </template>
+
+<template data-workbench-widget="card">
+  <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-surface-card"}) do %><% end %>
+</template>

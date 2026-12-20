@@ -171,6 +171,68 @@ Meta-DSL tab's layout on valid draft preview, and saving persists the design
 as ordinary project DSL. Invalid compositions fail validation. This is a
 local preview of the authored surface, not a global replacement of the
 trusted bootstrap language. The bootstrap grammar/slot catalog and AST
-operations remain unchanged until a reviewed promotion. Other workbench
-panels still use their existing compiled view contract; general-purpose
-component bindings for project records and analysis are a subsequent step.
+operations remain unchanged until a reviewed promotion. The next section describes the separate project surface primitive ABI.
+
+## Project-specific design surfaces
+
+A workbench view may declare a single `surface` block. The nested syntax is
+compiled to the same component-record IR as the Meta-language design lab,
+with project-specific primitives and checked bindings. The Design tab renders
+the selected view's surface; the standard Records, Analysis and source tabs
+remain available for navigation and recovery.
+
+    workbench :workshop do
+      view :manufacturing, projection: :manufacturing do
+        synchronize_selection
+        surface do
+          layout :workshop, binding: :columns do
+            component :parts, widget: :record_list, binding: :records,
+              command: :select, definition: :part, display: "Parts"
+            layout :details do
+              component :fields, widget: :record_properties, binding: :record,
+                command: :edit_properties
+              component :links, widget: :record_relationships, binding: :record,
+                command: :edit_relationships
+              component :graph, widget: :dependency_graph, binding: :graph,
+                command: :select
+            end
+          end
+        end
+      end
+    end
+
+Layout identities and component identities are unique within a surface.
+Sibling order is the order of the declarations. Layout bindings are
+`stack`, `columns` and `detail`; visibility is `always`, `selected`,
+`current` (the projection matches the draft) or `stale`. Each component may
+supply a display label. Record widgets optionally filter to a declared
+definition. Catalog definitions are managed through the category editor.
+
+| Widget | Binding | Command |
+| --- | --- | --- |
+| record_list | records | select |
+| record_create | definitions | create |
+| record_inspector | record | edit_record |
+| record_properties | record | edit_properties |
+| record_relationships | record | edit_relationships |
+| record_progression | record | — |
+| dependency_graph | graph | select |
+| coverage_matrix | coverage | select |
+| audit_panel | audit | — |
+| starting_resources | seeds | change_seeds |
+| category_editor | categories | edit_categories |
+| message | none | — |
+
+Analytical components automatically request their corresponding projection
+panels; explicit panel declarations are optional when a surface is present.
+The project primitive ABI is separate from the Meta-DSL syntax editor ABI:
+for example, a project record list cannot bind to a meta-source edit command.
+The existing AST operations, local selections, revision locking and draft
+validation still apply. A valid surface edit reprojects locally and saves as
+part of the normal Meta-DSL revision, without a new persistence model.
+
+The Rovlem, Fairlanes, custom and language-design starters include example
+surfaces. The language-design dataset now also describes the surface grammar
+and choice providers, making new layouts editable through the structured
+Meta-DSL editor. The bounded preview record limit is 256, accommodating the
+expanded bootstrapped dataset.

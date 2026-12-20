@@ -66,6 +66,20 @@ module Crucible
           coverage_matrix
           audit_panel
           synchronize_selection
+          surface do
+            layout :language_design do
+              layout :catalogs, binding: :columns do
+                component :declarations, widget: :record_list, binding: :records, command: :select, definition: :declaration, display: "Language declarations"
+                component :providers, widget: :record_list, binding: :records, command: :select, definition: :choice_provider, display: "Choice providers"
+                component :components, widget: :record_list, binding: :records, command: :select, definition: :editor_component, display: "Editor components"
+              end
+              layout :editing, binding: :columns do
+                component :new_component, widget: :record_create, binding: :definitions, command: :create, definition: :editor_component, display: "New component"
+                component :properties, widget: :record_properties, binding: :record, command: :edit_properties, display: "Selected component fields"
+                component :relationships, widget: :record_relationships, binding: :record, command: :edit_relationships, display: "Selected bindings"
+              end
+            end
+          end
         end
       end
     META
@@ -1201,6 +1215,295 @@ module Crucible
         command :insert
         display "Add declaration"
         submit "Insert declaration"
+      end
+      context :surface do
+        display "Project design surface"
+      end
+      context :layout do
+        display "Editor layout"
+      end
+      declaration :view_surface do
+        scope :view
+        token :surface
+        child_scope :surface
+      end
+      declaration :surface_layout do
+        scope :surface
+        token :layout
+        child_scope :layout
+      end
+      argument :surface_layout_positional_name do
+        declaration :surface_layout
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :surface_layout_keyword_binding do
+        declaration :surface_layout
+        token :binding
+        placement :keyword
+        format :symbol
+        position 1
+        required false
+        variadic false
+        provider :layout_bindings
+      end
+      argument :surface_layout_keyword_visible do
+        declaration :surface_layout
+        token :visible
+        placement :keyword
+        format :symbol
+        position 2
+        required false
+        variadic false
+        provider :project_visibility
+      end
+      argument :surface_layout_keyword_display do
+        declaration :surface_layout
+        token :display
+        placement :keyword
+        format :literal
+        position 3
+        required false
+        variadic false
+      end
+      declaration :layout_layout do
+        scope :layout
+        token :layout
+        child_scope :layout
+      end
+      argument :layout_layout_positional_name do
+        declaration :layout_layout
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :layout_layout_keyword_binding do
+        declaration :layout_layout
+        token :binding
+        placement :keyword
+        format :symbol
+        position 1
+        required false
+        variadic false
+        provider :layout_bindings
+      end
+      argument :layout_layout_keyword_visible do
+        declaration :layout_layout
+        token :visible
+        placement :keyword
+        format :symbol
+        position 2
+        required false
+        variadic false
+        provider :project_visibility
+      end
+      argument :layout_layout_keyword_display do
+        declaration :layout_layout
+        token :display
+        placement :keyword
+        format :literal
+        position 3
+        required false
+        variadic false
+      end
+      declaration :layout_component do
+        scope :layout
+        token :component
+      end
+      argument :layout_component_positional_name do
+        declaration :layout_component
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :layout_component_keyword_widget do
+        declaration :layout_component
+        token :widget
+        placement :keyword
+        format :symbol
+        position 1
+        required true
+        variadic false
+        provider :project_widgets
+      end
+      argument :layout_component_keyword_binding do
+        declaration :layout_component
+        token :binding
+        placement :keyword
+        format :symbol
+        position 2
+        required true
+        variadic false
+        provider :project_bindings
+      end
+      argument :layout_component_keyword_command do
+        declaration :layout_component
+        token :command
+        placement :keyword
+        format :symbol
+        position 3
+        required false
+        variadic false
+        provider :project_commands
+      end
+      argument :layout_component_keyword_visible do
+        declaration :layout_component
+        token :visible
+        placement :keyword
+        format :symbol
+        position 4
+        required false
+        variadic false
+        provider :project_visibility
+      end
+      argument :layout_component_keyword_display do
+        declaration :layout_component
+        token :display
+        placement :keyword
+        format :literal
+        position 5
+        required false
+        variadic false
+      end
+      argument :layout_component_keyword_definition do
+        declaration :layout_component
+        token :definition
+        placement :keyword
+        format :symbol
+        position 6
+        required false
+        variadic false
+        provider :definitions
+      end
+      choice :stack do
+        value :stack
+      end
+      choice :detail do
+        value :detail
+      end
+      choice :columns do
+        value :columns
+      end
+      choice_provider :layout_bindings do
+        literals [:stack, :detail, :columns]
+      end
+      choice :always do
+        value :always
+      end
+      choice :current do
+        value :current
+      end
+      choice :stale do
+        value :stale
+      end
+      choice :selected do
+        value :selected
+      end
+      choice_provider :project_visibility do
+        literals [:always, :current, :stale, :selected]
+      end
+      choice :message do
+        value :message
+      end
+      choice :record_list do
+        value :record_list
+      end
+      choice :record_create do
+        value :record_create
+      end
+      choice :record_inspector do
+        value :record_inspector
+      end
+      choice :record_properties do
+        value :record_properties
+      end
+      choice :record_relationships do
+        value :record_relationships
+      end
+      choice :record_progression do
+        value :record_progression
+      end
+      choice :dependency_graph do
+        value :dependency_graph
+      end
+      choice :coverage_matrix do
+        value :coverage_matrix
+      end
+      choice :audit_panel do
+        value :audit_panel
+      end
+      choice :starting_resources do
+        value :starting_resources
+      end
+      choice_provider :project_widgets do
+        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor]
+      end
+      choice :none do
+        value :none
+      end
+      choice :records do
+        value :records
+      end
+      choice :definitions do
+        value :definitions
+      end
+      choice :record do
+        value :record
+      end
+      choice :graph do
+        value :graph
+      end
+      choice :coverage do
+        value :coverage
+      end
+      choice :audit do
+        value :audit
+      end
+      choice :seeds do
+        value :seeds
+      end
+      choice_provider :project_bindings do
+        literals [:none, :records, :definitions, :record, :graph, :coverage, :audit, :seeds, :categories]
+      end
+      choice :select do
+        value :select
+      end
+      choice :create do
+        value :create
+      end
+      choice :edit_record do
+        value :edit_record
+      end
+      choice :edit_properties do
+        value :edit_properties
+      end
+      choice :edit_relationships do
+        value :edit_relationships
+      end
+      choice :change_seeds do
+        value :change_seeds
+      end
+      choice_provider :project_commands do
+        literals [:select, :create, :edit_record, :edit_properties, :edit_relationships, :change_seeds, :edit_categories]
+      end
+      choice :category_editor do
+        value :category_editor
+      end
+      choice :categories do
+        value :categories
+      end
+      choice :edit_categories do
+        value :edit_categories
       end
     DSL
 

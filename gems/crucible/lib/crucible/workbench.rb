@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "editor_composition"
+
 module Crucible
   # Trusted presentation contracts over existing semantic projections. The
   # compiler does not own selection state, project records, or source edits.
@@ -21,7 +23,7 @@ module Crucible
       name = name.to_sym
       raise Invalid, "Duplicate workbench view #{name}" if @views.key?(name)
       @domain.dependency_view(projection)
-      builder = WorkbenchViewBuilder.new(projection)
+      builder = WorkbenchViewBuilder.new(projection, domain: @domain)
       builder.instance_eval(&block)
       @views[name] = builder.compile
     end
@@ -39,7 +41,8 @@ module Crucible
   class WorkbenchViewBuilder
     PANEL_KINDS = %i[dependency_graph content_inspector coverage_matrix audit_panel].freeze
 
-    def initialize(projection)
+    def initialize(projection, domain:)
+      @domain = domain
       @projection = projection.to_sym
       @panels = {}
       @shared = false
@@ -57,12 +60,73 @@ module Crucible
       @shared = true
     end
 
+    def surface(&block)
+      raise Invalid, "Duplicate workbench surface" if @surface
+      builder = ProjectSurfaceBuilder.new
+      builder.instance_eval(&block)
+      @surface = builder.compile(@domain)
+    end
+
     def compile
-      raise Invalid, "Workbench view needs panels" if @panels.empty?
-      if @shared && @panels.size < 2
+      if @surface
+        # A composed analytical widget declares its own data requirement.
+        # Preserve specifically named panels when both spellings are used.
+        requested = []
+        visit = lambda do |node|
+          widget = node[:widget]
+          requested << widget if PANEL_KINDS.include?(widget)
+          requested << :content_inspector if widget == :record_inspector
+          node[:children].each { |child| visit.call(child) }
+        end
+        visit.call(@surface)
+        requested.uniq.each do |kind|
+          next if @panels.values.any? { |panel| panel[:kind] == kind }
+          raise Invalid, "Conflicting implicit panel #{kind}" if @panels.key?(kind)
+          @panels[kind] = {kind: kind}
+        end
+      end
+      raise Invalid, "Workbench view needs panels or a surface" if @panels.empty? && !@surface
+      if @shared && @panels.size < 2 && !@surface
         raise Invalid, "Shared selection needs multiple panels"
       end
-      Crucible.freeze_tree({projection: @projection, panels: @panels, shared_selection: @shared})
+      Crucible.freeze_tree({projection: @projection, panels: @panels, shared_selection: @shared, surface: @surface})
+    end
+  end
+
+  # The nested source syntax is just shorthand for the same editor component
+  # records used by the self-describing language lab.
+  class ProjectSurfaceBuilder
+    def initialize(records = nil, parent = nil)
+      @records = records || {[:editor_surface, :project] => {display: "Project design"}}
+      @parent = parent
+      @position = 0
+    end
+
+    def layout(name, binding: :stack, visible: :always, display: nil, &block)
+      id = add(name, widget: :layout, binding: binding, visible: visible, display: display)
+      self.class.new(@records, id).instance_eval(&block)
+    end
+
+    def component(name, widget:, binding:, command: nil, visible: :always, display: nil, definition: nil)
+      raise Invalid, "Use layout for containers" if widget == :layout
+      add(name, widget: widget, binding: binding, command: command, visible: visible, display: display, definition: definition)
+    end
+
+    def compile(domain)
+      EditorComposition.project(@records, profile: :project, domain: domain).fetch(:project)
+    end
+
+    private
+
+    def add(name, **fields)
+      unless name.is_a?(Symbol) && /\A[a-z_][a-zA-Z0-9_]{0,63}\z/.match?(name.to_s)
+        raise Invalid, "Invalid component identity"
+      end
+      key = [:editor_component, name]
+      raise Invalid, "Duplicate component #{name}" if @records.key?(key)
+      @records[key] = fields.compact.merge(surface: :project, parent: @parent, position: @position)
+      @position += 1
+      name
     end
   end
 
@@ -118,7 +182,7 @@ module Crucible
           [id, state]
         end
         view = {projection: definition[:projection], selected: selected,
-                shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels}
+                shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels, surface: definition[:surface]}
         if catalog
           # The authoring inspector is available independently of analysis panel layout.
           view[:analysis] = report[:audit].merge(ignored_seeds: ignored)
