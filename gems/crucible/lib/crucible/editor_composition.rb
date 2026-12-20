@@ -26,6 +26,7 @@ module Crucible
       query_groups: [[:query, nil]],
       query_summary: [[:query, nil]],
       query_compare: [[:query, nil]],
+      production_plan: [[:plan, nil]],
       record_create: [[:definitions, :create]],
       record_inspector: [[:record, :edit_record]],
       record_properties: [[:record, :edit_properties]],
@@ -59,6 +60,13 @@ module Crucible
           end
         elsif fields.key?(:query)
           raise Invalid, "Query requires query binding"
+        end
+        if fields[:binding] == :plan
+          unless profile == :project && fields[:plan].is_a?(Symbol) && !fields.key?(:definition) && !fields.key?(:query)
+            raise Invalid, "Plan binding requires a named plan and no definition filter"
+          end
+        elsif fields.key?(:plan)
+          raise Invalid, "Plan requires plan binding"
         end
         if fields.key?(:definition)
           unless profile == :project && FILTERABLE.include?(fields[:widget]) && domain.schema[:definitions].key?(fields[:definition])
@@ -107,7 +115,7 @@ module Crucible
           positions = children.map { |_, child| child[:position] }
           raise Invalid, "Duplicate editor sibling positions" unless positions.uniq == positions
           ordered = children.sort_by { |_, child| child[:position] }
-          fields.slice(:widget, :binding, :command, :visible, :display, :submit, :confirmation, :definition, :query).merge(
+          fields.slice(:widget, :binding, :command, :visible, :display, :submit, :confirmation, :definition, :query, :plan).merge(
             id: component_id, children: ordered.map { |child| visit.call(child, depth + 1) })
         end
         root = visit.call(roots.first, 0)

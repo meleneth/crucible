@@ -300,6 +300,8 @@ module Crucible
         
         workbench :rovlem_progression do
           view :materials, projection: :production do
+            plan :iron_batch, target: [:item, :iron], quantity: 100 do
+            end
             parameter :speed, :decimal, default: 1.0, minimum: 0.001
             parameter :ingredient_cost, :decimal, default: 1.0, minimum: 0
             scenario :faster_production, values: {speed: 1.5}
@@ -379,6 +381,7 @@ module Crucible
                 component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
                 component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
                 component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
+                component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
                 component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
                 component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
                 layout :checks, binding: :columns do
@@ -500,6 +503,8 @@ module Crucible
         .register(:reference_editor, semantic: :reference, provides: %i[inspect edit])
       Crucible.workbench(:rovlem_progression, domain: domain, affordances: affordances) do
         view :materials, projection: :production do
+          plan :iron_batch, target: [:item, :iron], quantity: 100 do
+          end
           parameter :speed, :decimal, default: 1.0, minimum: 0.001
           parameter :ingredient_cost, :decimal, default: 1.0, minimum: 0
           scenario :faster_production, values: {speed: 1.5}
@@ -579,6 +584,7 @@ module Crucible
               component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
               component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
               component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
+              component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
               component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
               component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
               layout :checks, binding: :columns do

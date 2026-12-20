@@ -309,7 +309,7 @@ layout change; an unchanged source-only comment does not refresh it.
 Queries are bounded to 32 per view and 16 predicates, audit terms, columns and
 sort keys per query. The general source and record limits still apply; the
 self-describing language-design lab has a separate 512-record bound because
-its expanded bootstrap dataset contains 340 records.
+its expanded bootstrap dataset contains 357 records.
 
 ## Typed calculations and aggregates
 
@@ -415,3 +415,64 @@ widget. Editing parameters uses the existing structured Meta-DSL editor and
 project revision persistence path. The current comparison output is
 aggregate-level rather than a per-record diff, and uses explicitly named
 alternatives rather than automatic parameter sweeps.
+
+## Recursive production plans
+
+A view can declare an immutable production request and compose its projected
+result into a design surface:
+
+    plan :iron_batch, target: [:item, :iron], quantity: 100 do
+      recipe [:item, :ore], using: [:action, :mine]
+      external [:item, :coal]
+    end
+
+    surface do
+      layout :production do
+        component :plan, widget: :production_plan, binding: :plan,
+          plan: :iron_batch
+      end
+    end
+
+The target is a typed focus identity and the request is a positive whole
+quantity. Production uses the view's existing dependency graph and reads
+the `quantity` edge attribute, `duration_seconds` process property and
+`unit_value` external resource property by
+default; override these schema names using `quantity_attribute:` and
+`duration_field:` and `value_field:`. Quantitative consumption/cost and production require
+explicit positive whole edge quantities. No implicit quantity of one is
+assumed. Missing or invalid quantities stop expansion with a diagnostic.
+
+The planner recursively satisfies demand in deterministic typed identity
+order. It consumes available surplus first, rounds required recipe batches
+up, expands input demand, then records the produced items and byproducts.
+Output surplus is retained for subsequent demands in that plan only.
+Resources without a producer are external supply requirements, not free
+items. External supply quantities are multiplied by authored unit values;
+the total is unknown if any required external value is absent. Internal
+production does not imply labor, energy or gate acquisition charges. An explicit `external` declaration can force external acquisition
+even when producers exist. A resource with several producers requires an
+explicit `recipe` choice; incompatible choices, cycles, missing records
+and quantitative alternative input groups produce diagnostic results rather
+than silently choosing a route. Missing target records are permitted in
+an empty or partially populated project draft.
+
+Prerequisite and capability groups remain distinct, with their authored
+all/any semantics and current seed-sensitive structural reachability.
+They are not consumed and are not a guarantee of inventory availability
+or of executable timing. The projected duration is the sum of sequential
+recipe batch times, not elapsed wall-clock time; it excludes external
+acquisition time and gate unlocking time. Missing durations or incomplete
+expansion leave this total unknown. Partial steps and requirements are
+explicitly marked incomplete when expansion stops.
+
+The planner is bounded to eight requests per view, 64 overrides per request,
+48 recursive resource levels, 4096 demand expansions and one billion units
+per quantity. It is a deterministic, discrete bill-of-materials expansion,
+not an optimizer, scheduler, inventory simulation or automatic gate
+acquisition planner. It does not assume concurrent processing or solve for
+an optimal combination of recipes. Sibling demand order is deterministic
+and may result in non-optimal surplus or external procurement.
+
+The Meta-DSL describes the plan declarations, scoped plan choices and
+production plan widget. Plan definitions persist through the ordinary
+revision path; the derived results are recomputed in Rails and WASM.

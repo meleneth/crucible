@@ -25,7 +25,7 @@ module CrucibleFrontend
         derive(:seed_rows, from: [:candidate]) { |candidate| [candidate[:seeds], Projection.all_content(candidate)] }
         derive(:project_surface, from: [:candidate]) do |candidate|
           surfaces = Projection.views(candidate).transform_values do |view|
-            [view[:surface], view[:queries], view[:inspectors], view[:panels], view[:analysis]] if view[:surface]
+            [view[:surface], view[:queries], view[:plans], view[:inspectors], view[:panels], view[:analysis]] if view[:surface]
           end
           [surfaces, candidate[:charts], candidate[:definitions], candidate[:categories], candidate[:category_catalog], candidate[:seeds]]
         end

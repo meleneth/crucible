@@ -369,6 +369,21 @@ RSpec.describe "Persistent project workbench", type: :request do
     submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
   end
 
+  it "persists a production plan quantity without rewriting project records" do
+    project = create_project
+    first = head(project)
+    plan = first.dig("snapshot", "views", "materials", "plans", "iron_batch")
+    expect(plan.fetch("production_seconds")).to eq(600.0)
+    meta = first.fetch("meta_source").sub("quantity: 100 do", "quantity: 250 do")
+    post "/projects/#{project.id}/save_source", params: {source: first.fetch("source"), meta_source: meta,
+      seeds: first.fetch("seeds"), expected_revision_id: first.fetch("revision_id")}, as: :json
+    expect(response).to have_http_status(:ok)
+    updated = head(project)
+    expect(updated.dig("snapshot", "views", "materials", "plans", "iron_batch", "production_seconds")).to eq(1500.0)
+    expect(updated.fetch("source")).to eq(first.fetch("source"))
+    expect(project.revisions.count).to eq(2)
+  end
+
   it "persists scenario parameter edits without modifying the project dataset" do
     project = create_project
     first = head(project)

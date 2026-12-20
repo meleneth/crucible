@@ -1451,7 +1451,7 @@ module Crucible
         value :starting_resources
       end
       choice_provider :project_widgets do
-        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups, :query_summary, :query_compare]
+        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups, :query_summary, :query_compare, :production_plan]
       end
       choice :none do
         value :none
@@ -1478,7 +1478,7 @@ module Crucible
         value :seeds
       end
       choice_provider :project_bindings do
-        literals [:none, :records, :definitions, :record, :graph, :coverage, :audit, :seeds, :categories, :query]
+        literals [:none, :records, :definitions, :record, :graph, :coverage, :audit, :seeds, :categories, :query, :plan]
       end
       choice :select do
         value :select
@@ -2079,6 +2079,124 @@ module Crucible
       end
       choice :query_compare do
         value :query_compare
+      end
+      context :plan do
+        display "Production plan"
+      end
+      declaration :view_plan do
+        scope :view
+        token :plan
+        child_scope :plan
+      end
+      argument :view_plan_positional_name do
+        declaration :view_plan
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :view_plan_keyword_target do
+        declaration :view_plan
+        token :target
+        placement :keyword
+        format :literal
+        position 1
+        required true
+        variadic false
+      end
+      argument :view_plan_keyword_quantity do
+        declaration :view_plan
+        token :quantity
+        placement :keyword
+        format :number
+        position 2
+        required true
+        variadic false
+      end
+      argument :view_plan_keyword_quantity_attribute do
+        declaration :view_plan
+        token :quantity_attribute
+        placement :keyword
+        format :symbol
+        position 3
+        required false
+        variadic false
+      end
+      argument :view_plan_keyword_duration_field do
+        declaration :view_plan
+        token :duration_field
+        placement :keyword
+        format :symbol
+        position 4
+        required false
+        variadic false
+      end
+      argument :view_plan_keyword_value_field do
+        declaration :view_plan
+        token :value_field
+        placement :keyword
+        format :symbol
+        position 5
+        required false
+        variadic false
+      end
+      declaration :plan_recipe do
+        scope :plan
+        token :recipe
+      end
+      argument :plan_recipe_positional_target do
+        declaration :plan_recipe
+        token :target
+        placement :positional
+        format :literal
+        position 0
+        required true
+        variadic false
+      end
+      argument :plan_recipe_keyword_using do
+        declaration :plan_recipe
+        token :using
+        placement :keyword
+        format :literal
+        position 1
+        required true
+        variadic false
+      end
+      declaration :plan_external do
+        scope :plan
+        token :external
+      end
+      argument :plan_external_positional_target do
+        declaration :plan_external
+        token :target
+        placement :positional
+        format :literal
+        position 0
+        required true
+        variadic false
+      end
+      argument :layout_component_keyword_plan do
+        declaration :layout_component
+        token :plan
+        placement :keyword
+        format :symbol
+        position 8
+        required false
+        variadic false
+        provider :view_plans
+      end
+      choice_provider :view_plans do
+        sources [:view_plan]
+        binding_scope :workbench_view
+        source_scope :workbench_view
+      end
+      choice :production_plan do
+        value :production_plan
+      end
+      choice :plan do
+        value :plan
       end
     DSL
 

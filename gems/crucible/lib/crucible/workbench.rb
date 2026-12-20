@@ -3,6 +3,7 @@
 require_relative "editor_composition"
 require_relative "query"
 require_relative "scenario"
+require_relative "production_plan"
 
 module Crucible
   # Trusted presentation contracts over existing semantic projections. The
@@ -48,6 +49,7 @@ module Crucible
       @projection = projection.to_sym
       @panels = {}
       @queries = {}
+      @plans = {}
       @scenarios = Scenario::Builder.new(domain)
       @shared = false
     end
@@ -70,6 +72,15 @@ module Crucible
       builder = Query::Builder.new(from: from, based_on: based_on)
       builder.instance_eval(&block)
       @queries[name] = builder.compile
+    end
+
+    def plan(name, **options, &block)
+      Query.identifier!(name)
+      raise Invalid, "Duplicate production plan #{name}" if @plans.key?(name)
+      raise Invalid, "Too many production plans" if @plans.size >= ProductionPlan::MAX_PLANS
+      builder = ProductionPlan::Builder.new(@domain, @projection, **options)
+      builder.instance_eval(&block)
+      @plans[name] = builder.compile
     end
 
     def parameter(name, type, **options)
@@ -111,6 +122,9 @@ module Crucible
               raise Invalid, "Query summary widget requires aggregates"
             end
           end
+          if node[:plan] && !@plans.key?(node[:plan])
+            raise Invalid, "Unknown surface plan #{node[:plan]}"
+          end
           requested << widget if PANEL_KINDS.include?(widget)
           requested << :content_inspector if widget == :record_inspector
           node[:children].each { |child| visit.call(child) }
@@ -126,7 +140,7 @@ module Crucible
       if @shared && @panels.size < 2 && !@surface
         raise Invalid, "Shared selection needs multiple panels"
       end
-      Crucible.freeze_tree({projection: @projection, panels: @panels, shared_selection: @shared, surface: @surface, queries: queries, scenarios: scenario_contract})
+      Crucible.freeze_tree({projection: @projection, panels: @panels, shared_selection: @shared, surface: @surface, queries: queries, scenarios: scenario_contract, plans: @plans})
     end
   end
 
@@ -144,9 +158,9 @@ module Crucible
       self.class.new(@records, id).instance_eval(&block)
     end
 
-    def component(name, widget:, binding:, command: nil, visible: :always, display: nil, definition: nil, query: nil)
+    def component(name, widget:, binding:, command: nil, visible: :always, display: nil, definition: nil, query: nil, plan: nil)
       raise Invalid, "Use layout for containers" if widget == :layout
-      add(name, widget: widget, binding: binding, command: command, visible: visible, display: display, definition: definition, query: query)
+      add(name, widget: widget, binding: binding, command: command, visible: visible, display: display, definition: definition, query: query, plan: plan)
     end
 
     def compile(domain)
@@ -220,6 +234,9 @@ module Crucible
         end
         view = {projection: definition[:projection], selected: selected,
                 shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels, surface: definition[:surface], queries: Query.evaluate(definition[:queries], graph, report, scenarios: definition[:scenarios][:alternatives])}
+        view[:plans] = definition[:plans].transform_values do |spec|
+          ProductionPlan::Expansion.new(spec, graph, reachable: report[:audit][:reachable]).run
+        end
         if catalog
           # The authoring inspector is available independently of analysis panel layout.
           view[:analysis] = report[:audit].merge(ignored_seeds: ignored)

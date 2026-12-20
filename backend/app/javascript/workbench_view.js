@@ -599,7 +599,7 @@ export class WorkbenchView {
   }
   renderEditorComposition(container, component, environment) {
     if (environment.visibility[component.visible] !== true) return
-    const data = component.binding === "query" ? environment.queries?.[component.query] : environment.bindings[component.binding]
+    const data = component.binding === "query" ? environment.queries?.[component.query] : component.binding === "plan" ? environment.plans?.[component.plan] : environment.bindings[component.binding]
     const invoke = values => environment.commands[component.command]?.(data, values)
     switch (component.widget) {
       case "layout": {
@@ -710,6 +710,7 @@ export class WorkbenchView {
       bindings: {records: this.view.inspectors || [], definitions: this.projection.definitions || [], record,
         graph: this.chart, coverage: this.panel("coverage_matrix"), audit: this.panel("audit_panel"), seeds: this.pendingSeeds ?? this.data.seeds, categories: this.projection.categories || []},
       queries: this.view.queries || {},
+      plans: this.view.plans || {},
       commands: {select: (_, id) => this.select(id)},
       renderers: {
         record_list: (container, component, data, select) => card(container, component, el => {
@@ -724,6 +725,7 @@ export class WorkbenchView {
         query_groups: (container, component, result) => card(container, component, el => this.renderQueryGroups(el, result)),
         query_summary: (container, component, result) => card(container, component, el => this.renderQuerySummary(el, result)),
         query_compare: (container, component, result) => card(container, component, el => this.renderQueryCompare(el, result)),
+        production_plan: (container, component, result) => card(container, component, el => this.renderProductionPlan(el, result)),
         record_create: (container, component, definitions) => card(container, component, el =>
           this.renderCreate(el, definitions.filter(def => !component.definition || def.name === component.definition), this.surfaceState(component))),
         record_inspector: (container, component, data) => recordCard(container, component, data, (el, record) => this.renderInspector(el, record)),
@@ -811,6 +813,38 @@ export class WorkbenchView {
       body.append(row)
     }
     table.append(body); el.append(table)
+  }
+  renderProductionPlan(el, result) {
+    if (!result) { el.append(html("p", "Production plan unavailable.", "cw-muted")); return }
+    const fmt = id => this.label(id)
+    const quantities = rows => rows.map(row => fmt(row.id) + " × " + row.quantity).join(", ") || "None"
+    const table = (headers, rows) => {
+      const widget = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
+      for (const label of headers) tr.append(this.tablePart("th", label))
+      head.append(tr); widget.append(head)
+      const body = this.tablePart("tbody")
+      for (const values of rows) {
+        const row = this.tablePart("tr")
+        for (const value of values) row.append(this.tablePart("td", this.queryValue(value)))
+        body.append(row)
+      }
+      widget.append(body); el.append(widget)
+    }
+    el.append(html("p", fmt(result.target) + " × " + result.quantity + " — " + title(result.status)))
+    if (result.status !== "expanded") el.append(html("p", "Incomplete expansion; any listed requirements are partial.", "cw-muted"))
+    table(["External supply", "Quantity", "Unit value", "Extended value"], result.external.map(row => [fmt(row.id), row.quantity, row.unit_value, row.value]))
+    table(["Production step", "Batches", "Inputs", "Outputs", "Seconds"], result.steps.map(step =>
+      [fmt(step.process), step.batches, quantities(step.inputs), quantities(step.outputs), step.seconds]))
+    table(["Total production batches", "Sequential production seconds", "External supply value"], [[result.total_batches, result.production_seconds, result.external_value]])
+    if (result.surplus.length) table(["Surplus", "Quantity"], result.surplus.map(row => [fmt(row.id), row.quantity]))
+    if (result.gates.length) table(["Process", "Gate", "Requirements", "Current structural reachability"], result.gates.map(gate =>
+      [fmt(gate.process), title(gate.field), gate.targets.map(fmt).join(gate.match === "any" ? " OR " : " AND "), gate.reachable ? "Reachable" : "Blocked"]))
+    for (const diagnostic of result.diagnostics) {
+      const context = diagnostic.id ? fmt(diagnostic.id) : diagnostic.process ? fmt(diagnostic.process) : diagnostic.address ? JSON.stringify(diagnostic.address) : ""
+      const candidates = diagnostic.candidates?.map(fmt).join(", ")
+      const path = diagnostic.path?.map(fmt).join(" → ")
+      el.append(html("p", [title(diagnostic.kind), context, candidates, path].filter(Boolean).join(" — "), "cw-muted"))
+    }
   }
   renderProjectSurface() {
     const el = this.targets.projectSurface

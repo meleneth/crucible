@@ -562,3 +562,27 @@ test("comparison tables retain independent scenario values, counts and unknown t
   assert.deepEqual(body.children.map(row => row.children.map(cell => cell.text)),
     [["baseline", "1", "1", "1", "2"], ["scarce ingredients", "1", "1.5", "0", "Not supplied"]])
 })
+
+test("production plan renders authoritative quantities, gate state and unresolved diagnostics", () => {
+  const {view} = setup()
+  const element = (tag, text) => ({tag, text, children: [], append(...children) {this.children.push(...children)}})
+  const previousDocument = globalThis.document
+  globalThis.document = {createElement: element}
+  view.widget = kind => element(kind)
+  view.tablePart = (tag, text) => element(tag, text)
+  view.label = id => id.join("/")
+  try {
+    const result = {target: ["item", "iron"], quantity: 100, status: "unresolved", external: [{id: ["item", "ore"], quantity: 200, unit_value: 2, value: 400}],
+      steps: [], surplus: [], production_seconds: null, total_batches: null, gates: [
+        {process: ["action", "smelt"], field: "alternatives", match: "any", targets: [["milestone", "forge"], ["milestone", "furnace"]], reachable: false}
+      ], diagnostics: [{kind: "ambiguous_recipe", id: ["item", "coal"], candidates: [["action", "mine"], ["action", "buy"]]}]}
+    const parent = element("div")
+    view.renderProductionPlan(parent, result)
+    assert.match(parent.children[1].textContent, /partial/)
+    assert.deepEqual(parent.children[2].children[1].children[0].children.map(cell => cell.text), ["item/ore", "200", "2", "400"])
+    assert.deepEqual(parent.children[4].children[1].children[0].children.map(cell => cell.text), ["Not supplied", "Not supplied", "Not supplied"])
+    assert.deepEqual(parent.children[5].children[1].children[0].children.map(cell => cell.text),
+      ["action/smelt", "alternatives", "milestone/forge OR milestone/furnace", "Blocked"])
+    assert.match(parent.children[6].textContent, /ambiguous recipe.*action\/mine, action\/buy/)
+  } finally {globalThis.document = previousDocument}
+})

@@ -73,6 +73,16 @@ assert.equal(economics.ok, true, economics.error)
 const recipe = economics.projection.snapshot.views.materials.queries.recipe_economics
 assert.deepEqual(recipe.rows, [{id: ["action", "smelt"], values: [6, 4, 9, 5, 10]}])
 assert.deepEqual(recipe.totals, [5, 1])
+const plan = economics.projection.snapshot.views.materials.plans.iron_batch
+assert.equal(plan.status, "expanded")
+assert.equal(plan.production_seconds, 600)
+assert.deepEqual(plan.external, [{id: ["item", "ore"], quantity: 200, unit_value: 2, value: 400}])
+assert.equal(plan.external_value, 400)
+const largerPlanMeta = first.projection.meta_source.replace("quantity: 100 do", "quantity: 250 do")
+const largerPlan = session.preview({source: economicsSource, meta_source: largerPlanMeta, seeds: []})
+assert.equal(largerPlan.ok, true, largerPlan.error)
+assert.equal(largerPlan.projection.snapshot.views.materials.plans.iron_batch.production_seconds, 1500)
+assert.deepEqual(largerPlan.regions, ["project_surface"])
 const balance = economics.projection.snapshot.views.materials.queries.production_balance
 assert.deepEqual(balance.scenarios.map(row => row.totals), [[5, 10, 50], [5, 15, 75], [3, 10, 30], [3, 15, 45]])
 const changedScenarioMeta = first.projection.meta_source.replace("scenario :faster_production, values: {speed: 1.5}", "scenario :faster_production, values: {speed: 2.0}")
