@@ -414,7 +414,7 @@ module Crucible
                 component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
                 component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
                 component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
-                component :catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
+                component :classification_catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
                 component :family_coverage, widget: :classification_matrix, binding: :query, query: :family_coverage, display: "Material and item-form coverage"
                 component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
                 layout :checks, binding: :columns do
@@ -650,7 +650,7 @@ module Crucible
               component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
               component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
               component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
-              component :catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
+              component :classification_catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
               component :family_coverage, widget: :classification_matrix, binding: :query, query: :family_coverage, display: "Material and item-form coverage"
               component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
               layout :checks, binding: :columns do
