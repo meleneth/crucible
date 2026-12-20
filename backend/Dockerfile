@@ -14,7 +14,7 @@ WORKDIR /wasm
 RUN apt-get update -qq && apt-get install --no-install-recommends -y \
     build-essential git curl ca-certificates autoconf bison cmake pkg-config python3 libyaml-dev libssl-dev \
     && rm -rf /var/lib/apt/lists/*
-COPY backend/.ruby-version backend/Gemfile.lock ./
+COPY backend/.ruby-version backend/Gemfile backend/Gemfile.lock ./
 COPY backend/frontend/package.json backend/frontend/build-runtime ./frontend/
 RUN mkdir -p /opt/crucible && bash frontend/build-runtime /opt/crucible/ruby.wasm
 
