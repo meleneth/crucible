@@ -91,6 +91,16 @@ assert.equal(largerPlan.projection.snapshot.views.materials.plans.iron_batch.pac
 assert.deepEqual(largerPlan.regions, ["project_surface"])
 const balance = economics.projection.snapshot.views.materials.queries.production_balance
 assert.deepEqual(balance.scenarios.map(row => row.totals), [[5, 10, 50], [5, 15, 75], [3, 10, 30], [3, 15, 45]])
+const speedCurve = balance.sweeps[0]
+assert.deepEqual(speedCurve.anchor_outputs, [1, 5, 10, 50])
+assert.deepEqual(speedCurve.points.map(point => point.outputs[3]), [25, 50, 75, 100])
+assert.deepEqual(speedCurve.points[3].delta, [0, 0, 10, 50])
+assert.deepEqual(speedCurve.points[3].slope, [0, 0, 10, 50])
+const changedSweepMeta = first.projection.meta_source.replace("values: [0.5, 1.0, 1.5, 2.0]", "values: [0.5, 1.0, 1.5, 3.0]")
+const changedSweep = session.preview({source: economicsSource, meta_source: changedSweepMeta, seeds: []})
+assert.equal(changedSweep.ok, true, changedSweep.error)
+assert.deepEqual(changedSweep.projection.snapshot.views.materials.queries.production_balance.sweeps[0].points[3].outputs, [1, 5, 30, 150])
+assert.deepEqual(changedSweep.regions, ["project_surface"])
 const changedScenarioMeta = first.projection.meta_source.replace("scenario :faster_production, values: {speed: 1.5}", "scenario :faster_production, values: {speed: 2.0}")
 const changedScenario = session.preview({source: economicsSource, meta_source: changedScenarioMeta, seeds: []})
 assert.equal(changedScenario.ok, true, changedScenario.error)

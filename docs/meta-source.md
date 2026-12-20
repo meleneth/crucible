@@ -309,7 +309,7 @@ layout change; an unchanged source-only comment does not refresh it.
 Queries are bounded to 32 per view and 16 predicates, audit terms, columns and
 sort keys per query. The general source and record limits still apply; the
 self-describing language-design lab has a separate 512-record bound because
-its expanded bootstrap dataset contains 360 records.
+its expanded bootstrap dataset contains 372 records.
 
 ## Typed calculations and aggregates
 
@@ -533,3 +533,62 @@ sequential batch-work seconds, 300 production elapsed seconds, and 1100
 modeled seconds before gate unlocking. Its top timing contribution is ore
 acquisition. Both field bindings and the new widget are described by the
 bootstrapped Meta-DSL.
+
+## Parameter sweeps and sensitivity
+
+A view can define an ordered, one-parameter experiment using the same
+validated scenario parameters and immutable workspace as named comparisons.
+The other parameters remain fixed at an explicitly authored reference:
+
+    parameter :speed, :decimal, default: 1.0, minimum: 0.001
+    parameter :ingredient_cost, :decimal, default: 1.0, minimum: 0
+    scenario :accelerated, values: {speed: 1.5}
+    sweep :cost_curve, parameter: :ingredient_cost,
+      values: [0.5, 1.0, 1.25, 1.5, 2.0], based_on: :accelerated
+
+    query :balance, based_on: :recipe_economics do
+      calculate :adjusted_net, [:subtract, [:calc, :output_value], [:multiply, [:calc, :input_cost], [:param, :ingredient_cost]]]
+      aggregate :net, :mean, :adjusted_net
+      compare_sweep :cost_curve
+    end
+
+    surface do
+      layout :analysis do
+        component :sensitivity, widget: :query_sweep, binding: :query,
+          query: :balance
+      end
+    end
+
+- The sweep parameter must resolve to a numeric scalar type. All points
+  must satisfy its type and bounds, be explicit literals, and increase
+  strictly. The reference defaults to the baseline but may name any
+  alternative in the view, even one declared later.
+- Each sample overlays exactly one value on the reference scenario.
+  The reference itself need not occur in the list of sampled values.
+- `compare_sweep` can be repeated for several named sweeps on one query.
+  The query and its ancestors rerun for every requested parameter assignment,
+  including inherited predicates. Query results without this opt-in do not
+  carry sweep projections; normal result rows still represent the baseline.
+- All identical parameter maps share one evaluation pass across named
+  comparisons and sweeps. Graph metrics and audit sets are reused because
+  experiments do not mutate the graph or seeds. Alternative row sets are
+  discarded after retaining their counts and aggregate summaries.
+- A sweep includes the reference parameters and outputs, point values,
+  matching row counts and aggregate outputs. For each metric it also projects
+  absolute delta from the reference and a secant slope relative to the
+  immediately preceding sample (output difference divided by parameter
+  difference). First-point slopes, unknown endpoints and out-of-range
+  arithmetic yield unknown values. No interpolation or derivative is assumed.
+- A view supports four sweeps, two to twelve points per sweep, and at most
+  24 authored points across them in total. The existing per-evaluation
+  expression budget still applies.
+- The `query_sweep` widget displays a result matrix and lets the designer
+  inspect one metric's delta and slope. Scoped parameter, scenario and sweep
+  choices are described by the self-hosted language dataset. Sweep definitions
+  persist through the normal Meta-DSL revision path.
+
+The initial facility isolates one variable at a time; it is not a Cartesian
+parameter-grid search, multivariable optimizer, or a modification to the
+production scheduler. It can evaluate nonlinear or discontinuous effects
+expressible through existing typed queries, including changing filter
+membership. Production-plan parameter bindings are a separate future layer.

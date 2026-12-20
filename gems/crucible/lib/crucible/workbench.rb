@@ -91,6 +91,10 @@ module Crucible
       @scenarios.scenario(name, values: values)
     end
 
+    def sweep(name, **options)
+      @scenarios.sweep(name, **options)
+    end
+
     def surface(&block)
       raise Invalid, "Duplicate workbench surface" if @surface
       builder = ProjectSurfaceBuilder.new
@@ -101,6 +105,9 @@ module Crucible
     def compile
       scenario_contract = @scenarios.compile
       queries = Query.compile(@queries, @domain, parameters: scenario_contract[:parameters])
+      queries.each_value do |query|
+        query[:sweeps].each { |name| raise Invalid, "Unknown query sweep #{name}" unless scenario_contract[:sweeps].key?(name) }
+      end
       if queries.values.any? { |query| query[:compare_scenarios] } && scenario_contract[:alternatives].size < 2
         raise Invalid, "Query scenario comparison needs an alternative"
       end
@@ -117,6 +124,9 @@ module Crucible
             end
             if widget == :query_compare && !query[:compare_scenarios]
               raise Invalid, "Query comparison widget requires compare_scenarios"
+            end
+            if widget == :query_sweep && query[:sweeps].empty?
+              raise Invalid, "Query sweep widget requires compare_sweep"
             end
             if widget == :query_summary && query[:aggregates].empty?
               raise Invalid, "Query summary widget requires aggregates"
@@ -233,7 +243,7 @@ module Crucible
           [id, state]
         end
         view = {projection: definition[:projection], selected: selected,
-                shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels, surface: definition[:surface], queries: Query.evaluate(definition[:queries], graph, report, scenarios: definition[:scenarios][:alternatives])}
+                shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels, surface: definition[:surface], queries: Query.evaluate(definition[:queries], graph, report, scenarios: definition[:scenarios][:alternatives], sweeps: definition[:scenarios][:sweeps])}
         view[:plans] = definition[:plans].transform_values do |spec|
           ProductionPlan::Expansion.new(spec, graph, reachable: report[:audit][:reachable]).run
         end

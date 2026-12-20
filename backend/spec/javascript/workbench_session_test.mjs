@@ -609,3 +609,32 @@ test("pacing widget reports model totals, gate status and backend-ranked bottlen
     assert.deepEqual(parent.children[5].children[1].children[0].children.map(cell => cell.text), ["item/ore", "acquisition", "600", "66.7%"])
   } finally {globalThis.document = previousDocument}
 })
+
+test("sensitivity widget switches metrics using authoritative deltas and slopes", () => {
+  const {view} = setup()
+  const element = (tag, text) => ({tag, text, children: [], listeners: {}, append(...children) {this.children.push(...children)},
+    replaceChildren(...children) {this.children = children}, addEventListener(name, callback) {this.listeners[name] = callback}})
+  const previousDocument = globalThis.document
+  globalThis.document = {createElement: element}
+  view.widget = (kind, text) => element(kind, text)
+  view.tablePart = (tag, text) => element(tag, text)
+  view.valueInput = (_, value) => Object.assign(element("select"), {value})
+  try {
+    const result = {sweeps: [{id: "speed", parameter: "speed", based_on: "baseline", anchor_parameters: {speed: 1},
+      anchor_outputs: [1, 20], metrics: [{kind: "count", name: "count", label: "Matching records"}, {kind: "aggregate", name: "net", label: "Net value"}],
+      points: [{value: 1, outputs: [1, 20], delta: [0, 0], slope: [null, null]},
+        {value: 2, outputs: [0, null], delta: [-1, null], slope: [-1, null]}]}]}
+    const parent = element("div"), state = {}
+    view.renderQuerySweep(parent, result, state)
+    const rows = table => table.children[1].children.map(row => row.children.map(cell => cell.text))
+    assert.deepEqual(rows(parent.children[2]), [["Anchor", "1", "20"], ["1", "1", "20"], ["2", "0", "Not supplied"]])
+    const select = parent.children[4], detail = parent.children[5]
+    assert.equal(select.value, "1")
+    assert.deepEqual(rows(detail.children[0]), [["1", "20", "0", "Not supplied"], ["2", "Not supplied", "Not supplied", "Not supplied"]])
+    select.value = "0"; select.listeners.change()
+    assert.deepEqual(rows(detail.children[0]), [["1", "1", "0", "Not supplied"], ["2", "0", "-1", "-1"]])
+    const rerender = element("div")
+    view.renderQuerySweep(rerender, result, state)
+    assert.equal(rerender.children[4].value, "0")
+  } finally {globalThis.document = previousDocument}
+})

@@ -309,6 +309,8 @@ module Crucible
             scenario :faster_production, values: {speed: 1.5}
             scenario :scarce_ingredients, values: {ingredient_cost: 1.5}
             scenario :combined, values: {speed: 1.5, ingredient_cost: 1.5}
+            sweep :speed_curve, parameter: :speed, values: [0.5, 1.0, 1.5, 2.0]
+            sweep :scarcity_curve, parameter: :ingredient_cost, values: [0.5, 1.0, 1.25, 1.5, 2.0], based_on: :faster_production
             dependency_graph
             content_inspector
             coverage_matrix
@@ -345,6 +347,8 @@ module Crucible
               aggregate :mean_rate, :mean, :adjusted_rate, label: "Mean output units/min"
               aggregate :mean_net_rate, :mean, :net_per_minute, label: "Mean net/min"
               compare_scenarios
+              compare_sweep :speed_curve
+              compare_sweep :scarcity_curve
             end
             query :recipe_economics, from: :action do
               calculate :input_cost, [:sum, [:related, :inputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
@@ -383,6 +387,7 @@ module Crucible
                 component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
                 component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
                 component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
+                component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
                 component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
                 component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
                 component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
@@ -515,6 +520,8 @@ module Crucible
           scenario :faster_production, values: {speed: 1.5}
           scenario :scarce_ingredients, values: {ingredient_cost: 1.5}
           scenario :combined, values: {speed: 1.5, ingredient_cost: 1.5}
+          sweep :speed_curve, parameter: :speed, values: [0.5, 1.0, 1.5, 2.0]
+          sweep :scarcity_curve, parameter: :ingredient_cost, values: [0.5, 1.0, 1.25, 1.5, 2.0], based_on: :faster_production
           dependency_graph
           content_inspector
           coverage_matrix
@@ -551,6 +558,8 @@ module Crucible
             aggregate :mean_rate, :mean, :adjusted_rate, label: "Mean output units/min"
             aggregate :mean_net_rate, :mean, :net_per_minute, label: "Mean net/min"
             compare_scenarios
+            compare_sweep :speed_curve
+            compare_sweep :scarcity_curve
           end
           query :recipe_economics, from: :action do
             calculate :input_cost, [:sum, [:related, :inputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
@@ -589,6 +598,7 @@ module Crucible
               component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
               component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
               component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
+              component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
               component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
               component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
               component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "query_expression"
+require_relative "sensitivity"
 
 module Crucible
   # A bounded relational query over a single immutable workspace revision and
@@ -110,26 +111,54 @@ module Crucible
       Crucible.freeze_tree(definitions.keys.to_h { |name| [name, compiled.fetch(name)] })
     end
 
-    def self.evaluate(queries, graph, report, scenarios: {baseline: {}})
-      baseline = evaluate_once(queries, graph, report, parameters: scenarios.fetch(:baseline))
+    def self.evaluate(queries, graph, report, scenarios: {baseline: {}}, sweeps: {})
+      return {}.freeze if queries.empty?
+      defaults = scenarios.fetch(:baseline)
+      context = evaluation_context(graph, report)
+      baseline = evaluate_once(queries, graph, parameters: defaults, context: context)
       compared = queries.keys.select { |name| queries.fetch(name)[:compare_scenarios] }
-      return baseline if compared.empty?
-      comparisons = compared.to_h { |name| [name, []] }
-      scenarios.each do |scenario, parameters|
-        results = scenario == :baseline ? baseline : evaluate_once(queries, graph, report, parameters: parameters, names: compared)
-        compared.each do |name|
-          result = results.fetch(name)
-          comparisons.fetch(name) << {id: scenario, parameters: parameters, count: result[:count], totals: result.fetch(:totals, [])}
+      swept = queries.select { |_, spec| !spec[:sweeps].empty? }
+      return baseline if compared.empty? && swept.empty?
+
+      # Collect requested query outputs for each unique parameter map and
+      # retain only compact summaries, not intermediate alternative row sets.
+      requests = Hash.new { |hash, parameters| hash[parameters] = [] }
+      scenarios.each_value { |parameters| requests[parameters].concat(compared) } unless compared.empty?
+      swept.each do |name, spec|
+        spec[:sweeps].each do |sweep|
+          experiment = sweeps.fetch(sweep)
+          ([experiment[:anchor]] + experiment[:points]).each { |parameters| requests[parameters] << name }
         end
       end
+      summaries = requests.to_h do |parameters, names|
+        names = names.uniq
+        results = parameters == defaults ? baseline : evaluate_once(queries, graph, parameters: parameters, names: names, context: context)
+        compact = names.to_h do |name|
+          result = results.fetch(name)
+          [name, {count: result[:count], totals: result.fetch(:totals, [])}]
+        end
+        [parameters, compact]
+      end
+
       Crucible.freeze_tree(baseline.to_h do |name, result|
-        [name, compared.include?(name) ? result.merge(scenarios: comparisons.fetch(name)) : result]
+        if compared.include?(name)
+          result = result.merge(scenarios: scenarios.map do |scenario, parameters|
+            {id: scenario, parameters: parameters, **summaries.fetch(parameters).fetch(name)}
+          end)
+        end
+        if swept.key?(name)
+          experiments = queries.fetch(name)[:sweeps].map do |id|
+            Sensitivity.project(id, sweeps.fetch(id), result[:aggregates] || []) do |parameters|
+              summaries.fetch(parameters).fetch(name)
+            end
+          end
+          result = result.merge(sweeps: experiments)
+        end
+        [name, result]
       end)
     end
 
-    def self.evaluate_once(queries, graph, report, parameters:, names: queries.keys)
-      return {}.freeze if queries.empty?
-      records = graph.workspace.records
+    def self.evaluation_context(graph, report)
       audit = report.fetch(:audit)
       progression = audit.fetch(:progression).to_h { |entry| [entry[:id], entry] }
       nodes = graph.nodes.to_h { |id| [id, true] }
@@ -156,6 +185,14 @@ module Crucible
           end
         end
       end
+      {audit_sets: audit_sets, metric_for: metric_for}
+    end
+    private_class_method :evaluation_context
+
+    def self.evaluate_once(queries, graph, parameters:, context:, names: queries.keys)
+      records = graph.workspace.records
+      audit_sets = context.fetch(:audit_sets)
+      metric_for = context.fetch(:metric_for)
       evaluator = QueryExpression::Evaluator.new(graph.workspace, parameters: parameters, &metric_for)
       results = {}
       run = lambda do |name|
@@ -252,7 +289,7 @@ module Crucible
           raise Invalid, "Query needs exactly one from or based_on"
         end
         Query.identifier!(from.nil? ? based_on : from)
-        @spec = {from: from, based_on: based_on, predicates: [], audits: [], columns: [], orders: [], calculations: {}, aggregates: []}
+        @spec = {from: from, based_on: based_on, predicates: [], audits: [], columns: [], orders: [], calculations: {}, aggregates: [], sweeps: []}
       end
 
       def where(field, operator, value = nil) = term(:predicates, kind: :property, field: field, operator: operator, value: value)
@@ -279,6 +316,12 @@ module Crucible
         raise Invalid, "Duplicate aggregate #{name}" if @spec[:aggregates].any? { |term| term[:name] == name }
         raise Invalid, "Expected boolean metric flag" unless metric == true || metric == false
         term(:aggregates, name: name, operator: operator, kind: metric ? :metric : :property, field: field, label: label)
+      end
+      def compare_sweep(name)
+        Query.identifier!(name)
+        raise Invalid, "Duplicate query sweep #{name}" if @spec[:sweeps].include?(name)
+        raise Invalid, "Too many query sweeps" if @spec[:sweeps].size >= MAX_TERMS
+        @spec[:sweeps] << name
       end
       def compare_scenarios
         raise Invalid, "Duplicate scenario comparison" if @spec[:compare_scenarios]

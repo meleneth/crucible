@@ -6,12 +6,16 @@ module Crucible
   module Scenario
     MAX_PARAMETERS = 16
     MAX_ALTERNATIVES = 6
+    MAX_SWEEPS = 4
+    MAX_SWEEP_POINTS = 12
+    MAX_TOTAL_POINTS = 24
 
     class Builder
       def initialize(domain)
         @domain = domain
         @parameters = {}
         @alternatives = {}
+        @sweeps = {}
       end
 
       def parameter(name, type, default:, minimum: nil, maximum: nil)
@@ -48,6 +52,19 @@ module Crucible
         @alternatives[name] = values
       end
 
+      def sweep(name, parameter:, values:, based_on: :baseline)
+        [name, parameter, based_on].each { |id| Query.identifier!(id) }
+        raise Invalid, "Duplicate sweep #{name}" if @sweeps.key?(name)
+        raise Invalid, "Too many parameter sweeps" if @sweeps.size >= MAX_SWEEPS
+        unless values.is_a?(Array) && values.size.between?(2, MAX_SWEEP_POINTS)
+          raise Invalid, "Sweep needs 2 to #{MAX_SWEEP_POINTS} values"
+        end
+        if @sweeps.values.sum { |sweep| sweep[:values].size } + values.size > MAX_TOTAL_POINTS
+          raise Invalid, "Too many sweep points in view"
+        end
+        @sweeps[name] = {parameter: parameter, values: values, based_on: based_on}
+      end
+
       def compile
         defaults = @parameters.transform_values { |descriptor| descriptor.fetch(:default) }
         alternatives = {baseline: defaults}
@@ -58,7 +75,20 @@ module Crucible
           end
           alternatives[name] = defaults.merge(overrides)
         end
-        Crucible.freeze_tree({parameters: @parameters, alternatives: alternatives})
+        sweeps = @sweeps.to_h do |name, sweep|
+          field = sweep[:parameter]
+          descriptor = @parameters.fetch(field) { raise Invalid, "Unknown sweep parameter #{field}" }
+          unless QueryExpression::NUMERIC.include?(descriptor[:base])
+            raise Invalid, "Sweep parameter must be numeric"
+          end
+          anchor = alternatives.fetch(sweep[:based_on]) { raise Invalid, "Unknown sweep scenario #{sweep[:based_on]}" }
+          sweep[:values].each { |value| validate_value!(field, descriptor, value) }
+          unless sweep[:values].each_cons(2).all? { |a, b| a < b }
+            raise Invalid, "Sweep values must increase strictly"
+          end
+          [name, sweep.merge(anchor: anchor, points: sweep[:values].map { |value| anchor.merge(field => value) })]
+        end
+        Crucible.freeze_tree({parameters: @parameters, alternatives: alternatives, sweeps: sweeps})
       end
 
       private

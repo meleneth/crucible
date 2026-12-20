@@ -400,6 +400,23 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(project.revisions.count).to eq(2)
   end
 
+  it "reprojects and persists sweep sample changes without editing project records" do
+    project = create_project
+    first = head(project)
+    result = first.dig("snapshot", "views", "materials", "queries", "production_balance")
+    expect(result["sweeps"].first["points"].last["outputs"]).to eq([1, 2.0, 20.0, 40.0])
+    meta = first.fetch("meta_source").sub("values: [0.5, 1.0, 1.5, 2.0]", "values: [0.5, 1.0, 1.5, 3.0]")
+    post "/projects/#{project.id}/save_source", params: {source: first.fetch("source"), meta_source: meta,
+      seeds: first.fetch("seeds"), expected_revision_id: first.fetch("revision_id")}, as: :json
+    expect(response).to have_http_status(:ok)
+    updated = head(project)
+    point = updated.dig("snapshot", "views", "materials", "queries", "production_balance", "sweeps").first["points"].last
+    expect(point["outputs"]).to eq([1, 2.0, 30.0, 60.0])
+    expect(point["delta"]).to eq([0, 0.0, 20.0, 40.0])
+    expect(updated.fetch("source")).to eq(first.fetch("source"))
+    expect(project.revisions.count).to eq(2)
+  end
+
   it "persists scenario parameter edits without modifying the project dataset" do
     project = create_project
     first = head(project)

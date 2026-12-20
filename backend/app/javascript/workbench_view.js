@@ -725,6 +725,7 @@ export class WorkbenchView {
         query_groups: (container, component, result) => card(container, component, el => this.renderQueryGroups(el, result)),
         query_summary: (container, component, result) => card(container, component, el => this.renderQuerySummary(el, result)),
         query_compare: (container, component, result) => card(container, component, el => this.renderQueryCompare(el, result)),
+        query_sweep: (container, component, result) => card(container, component, el => this.renderQuerySweep(el, result, this.surfaceState(component))),
         production_plan: (container, component, result) => card(container, component, el => this.renderProductionPlan(el, result)),
         production_pacing: (container, component, result) => card(container, component, el => this.renderProductionPacing(el, result?.pacing)),
         record_create: (container, component, definitions) => card(container, component, el =>
@@ -815,7 +816,40 @@ export class WorkbenchView {
     }
     table.append(body); el.append(table)
   }
-  renderPlanTable(el, headers, rows) {
+  renderQuerySweep(el, result, state) {
+    if (!result?.sweeps?.length) { el.append(html("p", "Sensitivity results unavailable.", "cw-muted")); return }
+    state.sweepMetrics ||= Object.create(null)
+    const number = value => value == null ? null : Number.isInteger(value) ? value : Number(value.toPrecision(8))
+    for (const sweep of result.sweeps) {
+      const table = (headers, rows) => this.renderProjectionTable(el, headers, rows)
+      const parameter = title(sweep.parameter)
+      el.append(html("h3", title(sweep.id)))
+      el.append(html("p", "Anchor: " + title(sweep.based_on) + " · " +
+        Object.entries(sweep.anchor_parameters).map(([name, value]) => title(name) + " = " + value).join(", "), "cw-muted"))
+      table([parameter, ...sweep.metrics.map(metric => metric.label)], [
+        ["Anchor", ...sweep.anchor_outputs.map(number)],
+        ...sweep.points.map(point => [point.value, ...point.outputs.map(number)])
+      ])
+      const choices = sweep.metrics.map((metric, index) => ({label: metric.label, value: String(index)}))
+      const metricIdentity = metric => key([metric.kind, metric.name])
+      let initial = sweep.metrics.findIndex(metric => metricIdentity(metric) === state.sweepMetrics[sweep.id])
+      if (initial < 0) initial = Math.min(1, choices.length - 1)
+      const select = this.valueInput({choices, required: true}, String(initial), "Sensitivity metric for " + title(sweep.id))
+      const detail = html("div")
+      const render = () => {
+        const index = Number(select.value)
+        if (!select.value || !sweep.metrics[index]) return
+        state.sweepMetrics[sweep.id] = metricIdentity(sweep.metrics[index])
+        detail.replaceChildren()
+        this.renderProjectionTable(detail, [parameter, sweep.metrics[index].label, "Δ from anchor", "Δ per parameter unit"], sweep.points.map(point =>
+          [point.value, number(point.outputs[index]), number(point.delta[index]), number(point.slope[index])]))
+      }
+      el.append(this.widget("label", "Sensitivity metric"), select, detail)
+      select.addEventListener("change", render)
+      render()
+    }
+  }
+  renderProjectionTable(el, headers, rows) {
     const widget = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
     for (const label of headers) tr.append(this.tablePart("th", label))
     head.append(tr); widget.append(head)
@@ -831,7 +865,7 @@ export class WorkbenchView {
     if (!result) { el.append(html("p", "Production plan unavailable.", "cw-muted")); return }
     const fmt = id => this.label(id)
     const quantities = rows => rows.map(row => fmt(row.id) + " × " + row.quantity).join(", ") || "None"
-    const table = (headers, rows) => this.renderPlanTable(el, headers, rows)
+    const table = (headers, rows) => this.renderProjectionTable(el, headers, rows)
     el.append(html("p", fmt(result.target) + " × " + result.quantity + " — " + title(result.status)))
     if (result.status !== "expanded") el.append(html("p", "Incomplete expansion; any listed requirements are partial.", "cw-muted"))
     table(["External supply", "Quantity", "Unit value", "Extended value"], result.external.map(row => [fmt(row.id), row.quantity, row.unit_value, row.value]))
@@ -852,7 +886,7 @@ export class WorkbenchView {
     if (!pacing) { el.append(html("p", "Production pacing unavailable.", "cw-muted")); return }
     const fmt = id => this.label(id)
     const seconds = value => value == null ? null : Number(value.toFixed(3))
-    const table = (headers, rows) => this.renderPlanTable(el, headers, rows)
+    const table = (headers, rows) => this.renderProjectionTable(el, headers, rows)
     el.append(html("p", "Timing: " + title(pacing.status) + " · Gates: " + title(pacing.gate_status), "cw-muted"))
     el.append(html("p", "Sequential procurement and production stages; parallel batches within each stage. Gate unlocking time excluded.", "cw-muted"))
     table(["Procurement seconds", "Production elapsed seconds", "Modeled total seconds", "Units/hour"], [
