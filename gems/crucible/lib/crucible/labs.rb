@@ -300,6 +300,11 @@ module Crucible
         
         workbench :rovlem_progression do
           view :materials, projection: :production do
+            parameter :speed, :decimal, default: 1.0, minimum: 0.001
+            parameter :ingredient_cost, :decimal, default: 1.0, minimum: 0
+            scenario :faster_production, values: {speed: 1.5}
+            scenario :scarce_ingredients, values: {ingredient_cost: 1.5}
+            scenario :combined, values: {speed: 1.5, ingredient_cost: 1.5}
             dependency_graph
             content_inspector
             coverage_matrix
@@ -324,6 +329,18 @@ module Crucible
               audit :blocked_processes
               metric :blocked_requirements, label: "Blocked requirements"
               order_by :blocked_requirements, metric: true, direction: :desc
+            end
+            query :production_balance, based_on: :recipe_economics do
+              calculate :adjusted_net, [:subtract, [:calc, :output_value], [:multiply, [:calc, :input_cost], [:param, :ingredient_cost]]]
+              calculate :adjusted_rate, [:multiply, [:calc, :units_per_minute], [:param, :speed]]
+              calculate :net_per_minute, [:multiply, [:calc, :adjusted_net], [:multiply, [:param, :speed], [:divide, 60, [:field, :duration_seconds]]]]
+              column :adjusted_net
+              column :adjusted_rate
+              column :net_per_minute
+              aggregate :mean_net, :mean, :adjusted_net, label: "Mean net/action"
+              aggregate :mean_rate, :mean, :adjusted_rate, label: "Mean output units/min"
+              aggregate :mean_net_rate, :mean, :net_per_minute, label: "Mean net/min"
+              compare_scenarios
             end
             query :recipe_economics, from: :action do
               calculate :input_cost, [:sum, [:related, :inputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
@@ -361,6 +378,7 @@ module Crucible
                 component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
                 component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
                 component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
+                component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
                 component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
                 component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
                 layout :checks, binding: :columns do
@@ -482,6 +500,11 @@ module Crucible
         .register(:reference_editor, semantic: :reference, provides: %i[inspect edit])
       Crucible.workbench(:rovlem_progression, domain: domain, affordances: affordances) do
         view :materials, projection: :production do
+          parameter :speed, :decimal, default: 1.0, minimum: 0.001
+          parameter :ingredient_cost, :decimal, default: 1.0, minimum: 0
+          scenario :faster_production, values: {speed: 1.5}
+          scenario :scarce_ingredients, values: {ingredient_cost: 1.5}
+          scenario :combined, values: {speed: 1.5, ingredient_cost: 1.5}
           dependency_graph
           content_inspector
           coverage_matrix
@@ -506,6 +529,18 @@ module Crucible
             audit :blocked_processes
             metric :blocked_requirements, label: "Blocked requirements"
             order_by :blocked_requirements, metric: true, direction: :desc
+          end
+          query :production_balance, based_on: :recipe_economics do
+            calculate :adjusted_net, [:subtract, [:calc, :output_value], [:multiply, [:calc, :input_cost], [:param, :ingredient_cost]]]
+            calculate :adjusted_rate, [:multiply, [:calc, :units_per_minute], [:param, :speed]]
+            calculate :net_per_minute, [:multiply, [:calc, :adjusted_net], [:multiply, [:param, :speed], [:divide, 60, [:field, :duration_seconds]]]]
+            column :adjusted_net
+            column :adjusted_rate
+            column :net_per_minute
+            aggregate :mean_net, :mean, :adjusted_net, label: "Mean net/action"
+            aggregate :mean_rate, :mean, :adjusted_rate, label: "Mean output units/min"
+            aggregate :mean_net_rate, :mean, :net_per_minute, label: "Mean net/min"
+            compare_scenarios
           end
           query :recipe_economics, from: :action do
             calculate :input_cost, [:sum, [:related, :inputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
@@ -543,6 +578,7 @@ module Crucible
               component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
               component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
               component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
+              component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
               component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
               component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
               layout :checks, binding: :columns do

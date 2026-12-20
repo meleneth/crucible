@@ -723,6 +723,7 @@ export class WorkbenchView {
           el.append(html("p", result ? String(result.count) : "—", "cw-query-count"))),
         query_groups: (container, component, result) => card(container, component, el => this.renderQueryGroups(el, result)),
         query_summary: (container, component, result) => card(container, component, el => this.renderQuerySummary(el, result)),
+        query_compare: (container, component, result) => card(container, component, el => this.renderQueryCompare(el, result)),
         record_create: (container, component, definitions) => card(container, component, el =>
           this.renderCreate(el, definitions.filter(def => !component.definition || def.name === component.definition), this.surfaceState(component))),
         record_inspector: (container, component, data) => recordCard(container, component, data, (el, record) => this.renderInspector(el, record)),
@@ -789,6 +790,24 @@ export class WorkbenchView {
     for (const [index, aggregate] of (result.aggregates || []).entries()) {
       const row = this.tablePart("tr")
       row.append(this.tablePart("td", aggregate.label), this.tablePart("td", this.queryValue(result.totals[index])))
+      body.append(row)
+    }
+    table.append(body); el.append(table)
+  }
+  renderQueryCompare(el, result) {
+    if (!result?.scenarios?.length) { el.append(html("p", "Scenario comparison unavailable.", "cw-muted")); return }
+    const table = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
+    const parameters = Object.keys(result.scenarios[0].parameters)
+    for (const label of ["Scenario", ...parameters.map(title), "Matching records", ...(result.aggregates || []).map(item => item.label)]) {
+      tr.append(this.tablePart("th", label))
+    }
+    head.append(tr); table.append(head)
+    const body = this.tablePart("tbody")
+    for (const scenario of result.scenarios) {
+      const row = this.tablePart("tr")
+      for (const value of [title(scenario.id), ...parameters.map(name => scenario.parameters[name]), scenario.count, ...scenario.totals]) {
+        row.append(this.tablePart("td", this.queryValue(value)))
+      }
       body.append(row)
     }
     table.append(body); el.append(table)

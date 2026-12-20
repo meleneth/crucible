@@ -1451,7 +1451,7 @@ module Crucible
         value :starting_resources
       end
       choice_provider :project_widgets do
-        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups, :query_summary]
+        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups, :query_summary, :query_compare]
       end
       choice :none do
         value :none
@@ -1985,7 +1985,7 @@ module Crucible
         value :count_present
       end
       choice_provider :expression_operators do
-        literals [:field, :edge, :metric, :calc, :related, :add, :subtract, :multiply, :divide, :coalesce, :sum, :product, :mean, :minimum, :maximum, :count, :count_present]
+        literals [:field, :edge, :metric, :calc, :param, :related, :add, :subtract, :multiply, :divide, :coalesce, :sum, :product, :mean, :minimum, :maximum, :count, :count_present]
       end
       choice_provider :aggregate_operators do
         literals [:sum, :product, :mean, :minimum, :maximum, :count, :count_present]
@@ -1997,6 +1997,88 @@ module Crucible
         follow_keyword :based_on
         follow_scope :workbench_view
         follow_all true
+      end
+      declaration :view_parameter do
+        scope :view
+        token :parameter
+      end
+      argument :view_parameter_positional_name do
+        declaration :view_parameter
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :view_parameter_positional_type do
+        declaration :view_parameter
+        token :type
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+        provider :types
+      end
+      argument :view_parameter_keyword_default do
+        declaration :view_parameter
+        token :default
+        placement :keyword
+        format :literal
+        position 2
+        required true
+        variadic false
+      end
+      argument :view_parameter_keyword_minimum do
+        declaration :view_parameter
+        token :minimum
+        placement :keyword
+        format :number
+        position 3
+        required false
+        variadic false
+      end
+      argument :view_parameter_keyword_maximum do
+        declaration :view_parameter
+        token :maximum
+        placement :keyword
+        format :number
+        position 4
+        required false
+        variadic false
+      end
+      declaration :view_scenario do
+        scope :view
+        token :scenario
+      end
+      argument :view_scenario_positional_name do
+        declaration :view_scenario
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :view_scenario_keyword_values do
+        declaration :view_scenario
+        token :values
+        placement :keyword
+        format :hash
+        position 1
+        required true
+        variadic false
+      end
+      declaration :query_compare_scenarios do
+        scope :query
+        token :compare_scenarios
+      end
+      choice :param do
+        value :param
+      end
+      choice :query_compare do
+        value :query_compare
       end
     DSL
 

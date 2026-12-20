@@ -73,6 +73,13 @@ assert.equal(economics.ok, true, economics.error)
 const recipe = economics.projection.snapshot.views.materials.queries.recipe_economics
 assert.deepEqual(recipe.rows, [{id: ["action", "smelt"], values: [6, 4, 9, 5, 10]}])
 assert.deepEqual(recipe.totals, [5, 1])
+const balance = economics.projection.snapshot.views.materials.queries.production_balance
+assert.deepEqual(balance.scenarios.map(row => row.totals), [[5, 10, 50], [5, 15, 75], [3, 10, 30], [3, 15, 45]])
+const changedScenarioMeta = first.projection.meta_source.replace("scenario :faster_production, values: {speed: 1.5}", "scenario :faster_production, values: {speed: 2.0}")
+const changedScenario = session.preview({source: economicsSource, meta_source: changedScenarioMeta, seeds: []})
+assert.equal(changedScenario.ok, true, changedScenario.error)
+assert.deepEqual(changedScenario.projection.snapshot.views.materials.queries.production_balance.scenarios[1].totals, [5, 20, 100])
+assert.deepEqual(changedScenario.regions, ["project_surface"])
 const slower = session.preview({source: economicsSource.replace("6.0", "12.0"), meta_source: first.projection.meta_source, seeds: []})
 assert.equal(slower.ok, true, slower.error)
 assert.equal(slower.projection.snapshot.views.materials.queries.recipe_economics.rows[0].values[4], 5)

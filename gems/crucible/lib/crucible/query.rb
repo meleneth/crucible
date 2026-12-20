@@ -23,7 +23,7 @@ module Crucible
       name
     end
 
-    def self.compile(definitions, domain)
+    def self.compile(definitions, domain, parameters: {})
       raise Invalid, "Too many view queries" if definitions.size > MAX_QUERIES
       compiled = {}
       active = {}
@@ -45,7 +45,7 @@ module Crucible
           raise Invalid, "Cyclic calculation #{field}" if visiting[field]
           expression = pending.fetch(field) { raise Invalid, "Unknown calculation #{field}" }
           visiting[field] = true
-          compiler = QueryExpression::Compiler.new(domain, &calculate_type)
+          compiler = QueryExpression::Compiler.new(domain, parameters: parameters, &calculate_type)
           node = compiler.compile(expression, type)
           raise Invalid, "Calculation must return a scalar" unless QueryExpression.scalar?(node[:type])
           calculations[field] = node
@@ -110,7 +110,24 @@ module Crucible
       Crucible.freeze_tree(definitions.keys.to_h { |name| [name, compiled.fetch(name)] })
     end
 
-    def self.evaluate(queries, graph, report)
+    def self.evaluate(queries, graph, report, scenarios: {baseline: {}})
+      baseline = evaluate_once(queries, graph, report, parameters: scenarios.fetch(:baseline))
+      compared = queries.keys.select { |name| queries.fetch(name)[:compare_scenarios] }
+      return baseline if compared.empty?
+      comparisons = compared.to_h { |name| [name, []] }
+      scenarios.each do |scenario, parameters|
+        results = scenario == :baseline ? baseline : evaluate_once(queries, graph, report, parameters: parameters, names: compared)
+        compared.each do |name|
+          result = results.fetch(name)
+          comparisons.fetch(name) << {id: scenario, parameters: parameters, count: result[:count], totals: result.fetch(:totals, [])}
+        end
+      end
+      Crucible.freeze_tree(baseline.to_h do |name, result|
+        [name, compared.include?(name) ? result.merge(scenarios: comparisons.fetch(name)) : result]
+      end)
+    end
+
+    def self.evaluate_once(queries, graph, report, parameters:, names: queries.keys)
       return {}.freeze if queries.empty?
       records = graph.workspace.records
       audit = report.fetch(:audit)
@@ -139,7 +156,7 @@ module Crucible
           end
         end
       end
-      evaluator = QueryExpression::Evaluator.new(graph.workspace, &metric_for)
+      evaluator = QueryExpression::Evaluator.new(graph.workspace, parameters: parameters, &metric_for)
       results = {}
       run = lambda do |name|
         return results[name] if results.key?(name)
@@ -210,8 +227,8 @@ module Crucible
         end
         results[name] = result
       end
-      queries.each_key { |name| run.call(name) }
-      Crucible.freeze_tree(queries.keys.to_h { |name| [name, results.fetch(name)] })
+      names.each { |name| run.call(name) }
+      Crucible.freeze_tree(names.to_h { |name| [name, results.fetch(name)] })
     end
 
     def self.compare(actual, operator, expected)
@@ -262,6 +279,10 @@ module Crucible
         raise Invalid, "Duplicate aggregate #{name}" if @spec[:aggregates].any? { |term| term[:name] == name }
         raise Invalid, "Expected boolean metric flag" unless metric == true || metric == false
         term(:aggregates, name: name, operator: operator, kind: metric ? :metric : :property, field: field, label: label)
+      end
+      def compare_scenarios
+        raise Invalid, "Duplicate scenario comparison" if @spec[:compare_scenarios]
+        @spec[:compare_scenarios] = true
       end
       def group_by(field)
         Query.identifier!(field)

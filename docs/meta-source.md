@@ -309,7 +309,7 @@ layout change; an unchanged source-only comment does not refresh it.
 Queries are bounded to 32 per view and 16 predicates, audit terms, columns and
 sort keys per query. The general source and record limits still apply; the
 self-describing language-design lab has a separate 512-record bound because
-its expanded bootstrap dataset contains 328 records.
+its expanded bootstrap dataset contains 340 records.
 
 ## Typed calculations and aggregates
 
@@ -358,3 +358,60 @@ Rovlem's starter includes illustrative prices and recipe durations, with
 input cost, output value, net value and production units per minute. These
 are analytical estimates from the authored data, not a recursive acquisition
 cost model or a time-based economic simulation.
+
+## Scenario comparisons
+
+A view can declare typed experimental inputs and named alternatives. These are
+part of the persisted Meta-DSL, not extra project records or mutable runtime
+globals.
+
+    parameter :speed, :decimal, default: 1.0, minimum: 0.001
+    parameter :ingredient_cost, :decimal, default: 1.0, minimum: 0
+    scenario :faster_production, values: {speed: 1.5}
+    scenario :scarce_ingredients, values: {ingredient_cost: 1.5}
+
+    query :production_balance, based_on: :recipe_economics do
+      calculate :adjusted_rate, [:multiply, [:calc, :units_per_minute], [:param, :speed]]
+      calculate :adjusted_net, [:subtract, [:calc, :output_value], [:multiply, [:calc, :input_cost], [:param, :ingredient_cost]]]
+      aggregate :mean_rate, :mean, :adjusted_rate
+      aggregate :mean_net, :mean, :adjusted_net
+      compare_scenarios
+    end
+
+    surface do
+      layout :balance do
+        component :comparison, widget: :query_compare, binding: :query,
+          query: :production_balance
+      end
+    end
+
+- Parameters are scoped to their view, use domain scalar types and have
+  required defaults. Optional numeric bounds further restrict a parameter.
+  Defaults and every alternative override are validated when compiling the
+  Meta-DSL. Unknown parameter names, duplicate identities, invalid types and
+  out-of-range values are rejected.
+- The implicit baseline is the complete default parameter map. Each
+  alternative independently overlays that map; alternatives do not inherit
+  values from previous runs. Scenario names are local to a view and
+  `baseline` is reserved.
+- `[:param, :name]` reads a validated value at either root or relationship
+  scope. The parameter's static base type participates in expression typing.
+- Standard query output always represents the baseline. An opted-in query
+  additionally projects ordered scenario IDs, effective parameter maps,
+  matching row counts and aggregate totals. Alternative runs re-evaluate the
+  query and its ancestors, so derived filters and calculated fields can
+  change result membership. They do not mutate records, graph edges, seeds or
+  dependency reports.
+- The query comparison widget shows the effective inputs, matching row count
+  and aggregate totals. A comparison requires at least one alternative.
+  Unknown totals are rendered as not supplied, not zero.
+- Each view is bounded to 16 parameters and six alternatives plus baseline.
+  Each run has the existing expression evaluation budget; alternatives
+  evaluate only the requested comparison queries and their ancestors.
+
+The self-describing language dataset includes the parameter and scenario
+declarations, comparison flag, expression operator, and query comparison
+widget. Editing parameters uses the existing structured Meta-DSL editor and
+project revision persistence path. The current comparison output is
+aggregate-level rather than a per-record diff, and uses explicitly named
+alternatives rather than automatic parameter sweeps.

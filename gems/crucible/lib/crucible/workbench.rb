@@ -2,6 +2,7 @@
 
 require_relative "editor_composition"
 require_relative "query"
+require_relative "scenario"
 
 module Crucible
   # Trusted presentation contracts over existing semantic projections. The
@@ -47,6 +48,7 @@ module Crucible
       @projection = projection.to_sym
       @panels = {}
       @queries = {}
+      @scenarios = Scenario::Builder.new(domain)
       @shared = false
     end
 
@@ -70,6 +72,14 @@ module Crucible
       @queries[name] = builder.compile
     end
 
+    def parameter(name, type, **options)
+      @scenarios.parameter(name, type, **options)
+    end
+
+    def scenario(name, values:)
+      @scenarios.scenario(name, values: values)
+    end
+
     def surface(&block)
       raise Invalid, "Duplicate workbench surface" if @surface
       builder = ProjectSurfaceBuilder.new
@@ -78,7 +88,11 @@ module Crucible
     end
 
     def compile
-      queries = Query.compile(@queries, @domain)
+      scenario_contract = @scenarios.compile
+      queries = Query.compile(@queries, @domain, parameters: scenario_contract[:parameters])
+      if queries.values.any? { |query| query[:compare_scenarios] } && scenario_contract[:alternatives].size < 2
+        raise Invalid, "Query scenario comparison needs an alternative"
+      end
       if @surface
         # A composed analytical widget declares its own data requirement.
         # Preserve specifically named panels when both spellings are used.
@@ -89,6 +103,9 @@ module Crucible
             query = queries.fetch(node[:query]) { raise Invalid, "Unknown surface query #{node[:query]}" }
             if widget == :query_groups && !query[:group_by]
               raise Invalid, "Query groups widget requires group_by"
+            end
+            if widget == :query_compare && !query[:compare_scenarios]
+              raise Invalid, "Query comparison widget requires compare_scenarios"
             end
             if widget == :query_summary && query[:aggregates].empty?
               raise Invalid, "Query summary widget requires aggregates"
@@ -109,7 +126,7 @@ module Crucible
       if @shared && @panels.size < 2 && !@surface
         raise Invalid, "Shared selection needs multiple panels"
       end
-      Crucible.freeze_tree({projection: @projection, panels: @panels, shared_selection: @shared, surface: @surface, queries: queries})
+      Crucible.freeze_tree({projection: @projection, panels: @panels, shared_selection: @shared, surface: @surface, queries: queries, scenarios: scenario_contract})
     end
   end
 
@@ -202,7 +219,7 @@ module Crucible
           [id, state]
         end
         view = {projection: definition[:projection], selected: selected,
-                shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels, surface: definition[:surface], queries: Query.evaluate(definition[:queries], graph, report)}
+                shared_selection: definition[:shared_selection], ignored_seeds: ignored, panels: panels, surface: definition[:surface], queries: Query.evaluate(definition[:queries], graph, report, scenarios: definition[:scenarios][:alternatives])}
         if catalog
           # The authoring inspector is available independently of analysis panel layout.
           view[:analysis] = report[:audit].merge(ignored_seeds: ignored)

@@ -369,6 +369,21 @@ RSpec.describe "Persistent project workbench", type: :request do
     submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
   end
 
+  it "persists scenario parameter edits without modifying the project dataset" do
+    project = create_project
+    first = head(project)
+    candidate = first.fetch("meta_source").sub("scenario :faster_production, values: {speed: 1.5}", "scenario :faster_production, values: {speed: 2.0}")
+    post "/projects/#{project.id}/save_source", params: {source: first.fetch("source"), meta_source: candidate,
+      seeds: first.fetch("seeds"), expected_revision_id: first.fetch("revision_id")}, as: :json
+    expect(response).to have_http_status(:ok)
+    updated = head(project)
+    result = updated.dig("snapshot", "views", "materials", "queries", "production_balance")
+    expect(result["scenarios"].find { |row| row["id"] == "faster_production" }["totals"]).to eq([2.0, 20.0, 40.0])
+    expect(result["scenarios"].first["totals"]).to eq([2.0, 10.0, 20.0])
+    expect(updated.fetch("source")).to eq(first.fetch("source"))
+    expect(project.revisions.count).to eq(2)
+  end
+
   it "recomputes persisted recipe economics after an authored duration edit" do
     project = create_project
     first = head(project)

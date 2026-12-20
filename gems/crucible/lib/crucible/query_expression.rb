@@ -55,8 +55,9 @@ module Crucible
     end
 
     class Compiler
-      def initialize(domain, &calculation_type)
+      def initialize(domain, parameters: {}, &calculation_type)
         @domain = domain
+        @parameters = parameters
         @calculation_type = calculation_type
         @nodes = 0
       end
@@ -82,7 +83,7 @@ module Crucible
         op, *args = expression
         child = ->(arg) { compile(arg, definition, edge: edge, root: root, depth: depth + 1) }
         case op
-        when :field, :edge, :metric, :calc
+        when :field, :edge, :metric, :calc, :param
           arity!(op, args, 1)
           field = Query.identifier!(args.first)
           type = case op
@@ -93,6 +94,8 @@ module Crucible
             descriptor_type(edge[:attributes], field)
           when :metric
             Query::METRICS.fetch(field) { raise Invalid, "Unknown expression metric #{field}" }
+          when :param
+            @parameters.fetch(field) { raise Invalid, "Unknown parameter #{field}" }.fetch(:base)
           when :calc
             raise Invalid, "Calculation references must be at the query record scope" unless root
             @calculation_type.call(field)
@@ -148,8 +151,9 @@ module Crucible
     end
 
     class Evaluator
-      def initialize(workspace, &metric)
+      def initialize(workspace, parameters: {}, &metric)
         @workspace = workspace
+        @parameters = parameters
         @metric = metric
         @steps = 0
       end
@@ -158,6 +162,7 @@ module Crucible
         step!
         result = case node[:op]
         when :literal then node[:value]
+        when :param then @parameters.fetch(node[:field])
         when :field then @workspace.records.fetch(id)[node[:field]]
         when :edge then edge.fetch(:attributes)[node[:field]]
         when :metric then @metric.call(id, node[:field])

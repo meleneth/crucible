@@ -545,3 +545,20 @@ test("query aggregate widgets render the authoritative totals and grouped values
   assert.deepEqual(grouped.children[0].children[1].children[0].children.map(cell => cell.text),
     ["ore", "2", "Not supplied", "0"])
 })
+
+test("comparison tables retain independent scenario values, counts and unknown totals", () => {
+  const {view} = setup()
+  const element = (tag, text) => ({tag, text, children: [], append(...children) {this.children.push(...children)}})
+  view.widget = kind => element(kind)
+  view.tablePart = (tag, text) => element(tag, text)
+  const result = {aggregates: [{label: "Mean net"}], scenarios: [
+    {id: "baseline", parameters: {speed: 1, ingredient_cost: 1}, count: 1, totals: [2]},
+    {id: "scarce_ingredients", parameters: {speed: 1, ingredient_cost: 1.5}, count: 0, totals: [null]}
+  ]}
+  const parent = element("div")
+  view.renderQueryCompare(parent, result)
+  const [head, body] = parent.children[0].children
+  assert.deepEqual(head.children[0].children.map(cell => cell.text), ["Scenario", "speed", "ingredient cost", "Matching records", "Mean net"])
+  assert.deepEqual(body.children.map(row => row.children.map(cell => cell.text)),
+    [["baseline", "1", "1", "1", "2"], ["scarce ingredients", "1", "1.5", "0", "Not supplied"]])
+})
