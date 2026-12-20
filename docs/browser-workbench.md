@@ -4,7 +4,7 @@ Open the backend root (/projects) and create a named project from the
 synthetic Rovlem progression fixture or an empty dataset. /workbench redirects
 to the project list. /up remains the health endpoint. The workbench renders
 a saved project using Rails, Hotwire/Stimulus, and a reusable JavaScript
-graph renderer. There is no dependency on Carbn or Ruby WASM for this slice.
+graph renderer. The Docker build packages Carbn in a browser Ruby WASM VM for reactive region invalidation. The direct renderer is a fallback when the runtime assets are missing or unavailable.
 
 ## Durable source authority
 
@@ -44,6 +44,7 @@ when starting Rails. This does not replace database backups.
 
 - GET /projects presents project creation and loading.
 - GET /projects/:id/initial loads the current persisted revision and snapshot.
+- POST /projects/:id/preview_source accepts draft source, seeds and the expected head; validates and projects without persisting.
 - POST /projects/:id/save_source accepts source, seeds and expected_revision_id.
 - POST /projects/:id/edit_source accepts an expected_revision_id, source
   digest and an AST edit operation. The server reads the saved source and
@@ -80,9 +81,7 @@ its contents. Ambiguous compact layouts are refused. Optional absent fields
 without a compact grammar remain source-only. The projection and audit are
 regenerated after every saved operation, and stale writes are rejected.
 
-The browser keeps the last saved revision and an editable draft. Save source
-commits a validated draft; invalid drafts remain unsaved and the last saved
-projection stays visible. Reload saved explicitly discards draft text and
+The browser keeps the last saved revision and an editable draft. Every input event updates draft status immediately; a 150ms debounce starts a non-persisting preview. Superseded requests are canceled and late responses ignored. Valid drafts update the projection without replacing the textarea; invalid drafts retain the last valid projection. Save source commits a validated draft. Reload saved explicitly discards draft text and
 loads the latest durable revision. Browser/Turbo navigation warns about
 unsaved drafts. A conflict leaves the draft intact for copying or merging.
 Selections are ephemeral; valid source and seeds survive reload/restart.
@@ -110,6 +109,25 @@ revisions.
 
 Multiple lab contracts and grammar version migration, mixed-field atomic
 structural transactions, projects with multiple source files, Git-backed import/export,
-authorization, and larger catalog scaling remain future work. The current
-renderer uses local SVG layout rather than D3. Carbn and Ruby WASM are
-optional future consumers, not prerequisites for normal Rails/Hotwire.
+authorization, and larger catalog scaling remain future work. The renderer uses local SVG layout rather than D3. The first Carbn frontend slice owns selection/projection invalidations; real RetroUI ViewComponents still originate in Rails, and the JS adapter handles DOM and HTTP. Moving semantic validation into the browser is a future step; Rails remains authoritative.
+
+## Workspace tabs and categories
+
+Records, Categories, Dependencies, Audit and DSL source are RetroUI tabs. The
+inspector is shared across tabs. Categories are DSL declarations, e.g.
+
+    category :herbs do
+      display "Herbs"
+    end
+
+Existing item category symbols remain valid and appear as inferred options.
+Declare them to persist a display label and retain them without items. The
+category editor renames the identity and all matching item fields in a single
+saved revision; deletion requires reassignment first. Raw DSL may still author
+implicit category symbols for compatibility. Structured edits use catalog choices.
+
+For manual frontend asset builds, after bundling in backend run
+`bash frontend/build`. Docker builds do this automatically. The browser runtime
+is versioned under public/carbn, generated and not committed. Check the workbench
+root's data-reactivity attribute for carbn, loading, or fallback. No authored DSL
+is evaluated by the browser Ruby VM.

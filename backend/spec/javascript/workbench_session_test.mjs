@@ -102,3 +102,59 @@ test("editor widgets clone component prototypes without mutating the original or
   assert.deepEqual([...first.ownClasses], [...classes, "extra"])
   assert.deepEqual([...second.ownClasses], classes)
 })
+
+test("live draft validation never writes saved revision or replaces typed text", async () => {
+  const {view, source, status} = setup()
+  await view.reset()
+  view.urls.draft = "/draft"
+  const calls = []
+  view.fetcher = async (url, options) => {
+    calls.push([url, JSON.parse(options.body)])
+    return {ok: true, json: async () => ({...fixture(source.value), base_revision_id: "stored-id"})}
+  }
+  source.value = "new valid draft"
+  view.draftChanged()
+  clearTimeout(view.draftTimer)
+  await view.previewDraft()
+  assert.equal(calls[0][0], "/draft")
+  assert.equal(view.projection.source, "new valid draft")
+  assert.equal(view.data.source, "old source")
+  assert.equal(source.value, "new valid draft")
+  assert.match(status.textContent, /Valid unsaved draft/)
+  view.discard()
+  assert.equal(view.projection.source, "old source")
+})
+
+test("a superseded preview cannot overwrite a more recent draft", async () => {
+  const {view, source} = setup()
+  await view.reset()
+  view.urls.draft = "/draft"
+  let finish
+  view.fetcher = () => new Promise(resolve => {finish = resolve})
+  source.value = "earlier"
+  view.draftChanged()
+  clearTimeout(view.draftTimer)
+  const pending = view.previewDraft()
+  source.value = "later"
+  view.draftChanged()
+  clearTimeout(view.draftTimer)
+  finish({ok: true, json: async () => ({...fixture("earlier"), base_revision_id: "stored-id"})})
+  await pending
+  assert.equal(view.projection.source, "old source")
+  assert.equal(source.value, "later")
+  view.dispose()
+})
+
+test("Carbn region invalidation routes only affected renderers", () => {
+  const {view} = setup()
+  const called = []
+  delete view.render
+  view.reactivity = {invalidate(signal) {
+    assert.equal(signal, "selection")
+    return ["graph", "inspector"]
+  }}
+  view.renderGraph = () => called.push("graph")
+  view.renderInspector = () => called.push("inspector")
+  view.render("selection")
+  assert.deepEqual(called, ["graph", "inspector"])
+})

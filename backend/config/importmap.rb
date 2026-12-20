@@ -7,3 +7,5 @@ pin "@hotwired/stimulus-loading", to: "stimulus-loading.js"
 pin_all_from "app/javascript/controllers", under: "controllers"
 
 pin "workbench_view"
+
+pin "retro_ui/rails/controllers/tabs_controller", to: "retro_ui/rails/controllers/tabs_controller.js"

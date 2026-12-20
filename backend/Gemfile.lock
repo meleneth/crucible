@@ -1,4 +1,11 @@
 GIT
+  remote: https://github.com/meleneth/carbn.git
+  revision: 8f3e7a43dfdcb14d5f5d0631bf9b32dc58692d9a
+  ref: 8f3e7a43dfdcb14d5f5d0631bf9b32dc58692d9a
+  specs:
+    carbn (0.1.0)
+
+GIT
   remote: https://github.com/meleneth/retroui-rails.git
   revision: d9ab51ba6ed8a38333f12e498a2566dc45e860b4
   ref: d9ab51ba6ed8a38333f12e498a2566dc45e860b4
@@ -449,6 +456,7 @@ PLATFORMS
   x86_64-linux-musl
 
 DEPENDENCIES
+  carbn!
   bootsnap
   brakeman
   bundler-audit
@@ -479,6 +487,7 @@ DEPENDENCIES
   web-console
 
 CHECKSUMS
+  carbn (0.1.0)
   action_text-trix (2.1.21) sha256=819376b7972a2f6a94263b66aa9199efd16a1349999aefb83ca691cb33dca982
   actioncable (8.1.4.1) sha256=007670f7297973e94809e9f32a56624a7aa60b6e9d6696cd078064ce86d1c7fc
   actionmailbox (8.1.4.1) sha256=18b43dd842bf3a3e31b8e38b7917c21e48c128fc8b263c893481cc66ee1a8f78

@@ -136,6 +136,9 @@ module Crucible
     def self.rovlem_progression
       Crucible.domain(:rovlem_progression, vocabulary: rovlem_progression_vocabulary) do
         semantic_type :positive_count, base: :integer, minimum: 1
+        definition :category do
+          property :display, :string
+        end
         definition :item do
           property :display, :string
           property :category, :symbol

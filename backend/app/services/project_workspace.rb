@@ -46,6 +46,13 @@ class ProjectWorkspace
     envelope(revision, validated_candidate(revision))
   end
 
+  # Draft previews are disposable and never append a revision.
+  def preview(source:, seeds:, expected_revision_id:)
+    base = @project.head_revision
+    check_head!(base, expected_revision_id)
+    @engine.preview(source: source, seeds: seeds).merge(base_revision_id: base.id)
+  end
+
   def save(source:, seeds:, expected_revision_id:)
     check_head!(@project.head_revision, expected_revision_id)
     candidate = @engine.preview(source: source, seeds: seeds)

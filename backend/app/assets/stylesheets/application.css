@@ -123,3 +123,11 @@ a.cw-button { text-decoration: none; }
 .cw-member-form { margin-top: 10px; }
 .cw-property-form label { flex-basis: 70px; }
 .cw-danger { margin-top: 8px; }
+
+.cw-tabs { display: flex; flex-wrap: wrap; }
+.cw-tab-grid { display: grid; gap: 14px; }
+.cw-tab-content { min-width: 0; }
+.cw-tab-content[hidden] { display: none !important; }
+.cw-category-row { padding: 12px 0; border-top: 1px solid var(--cw-border); }
+.cw-category-row .cw-inline-form { margin: 5px 0; }
+.cw-source-panel textarea { min-height: 62vh; }

@@ -195,4 +195,44 @@ RSpec.describe "Persistent project workbench", type: :request do
     end
     expect(project.revisions.count).to eq(1)
   end
+  it "validates a draft without committing, and rejects invalid or stale drafts" do
+    project = create_project
+    first = head(project)
+    draft = first["source"].sub("consumes :ore, 2", "consumes :ore, 5")
+    post "/projects/#{project.id}/preview_source", params: {source: draft, seeds: first["seeds"],
+      expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(JSON.parse(response.body)).to include("source" => draft, "base_revision_id" => first["revision_id"])
+    expect(project.revisions.count).to eq(1)
+    post "/projects/#{project.id}/preview_source", params: {source: "item :", seeds: [],
+      expected_revision_id: first["revision_id"]}, as: :json
+    expect(response).to have_http_status(:unprocessable_entity)
+    post "/projects/#{project.id}/preview_source", params: {source: draft, seeds: first["seeds"],
+      expected_revision_id: "old"}, as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(head(project)["source"]).to eq(first["source"])
+  end
+
+  it "persists independent categories, supplies dropdown choices, and renames references atomically" do
+    project = create_project
+    first = head(project)
+    submit = lambda do |data, operation, status = :ok|
+      post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"],
+        revision: data["revision"], operation: operation}, as: :json
+      expect(response).to have_http_status(status)
+      JSON.parse(response.body)
+    end
+    expect(first["categories"]).to include(a_hash_including("id" => "bar", "count" => 2, "declared" => false))
+    created = submit.call(first, {kind: "category", action: "define", value: "herbs", display: "Herbs"})
+    expect(created["source"]).to include("category :herbs do")
+    expect(created["categories"]).to include(a_hash_including("id" => "herbs", "count" => 0, "declared" => true))
+    category = created["definitions"].find { |d| d["name"] == "item" }["properties"].find { |d| d["name"] == "category" }
+    expect(category["choices"]).to include({"value" => "herbs", "label" => "Herbs"})
+    assigned = submit.call(created, {kind: "property", id: ["item", "tin"], field: "category", value: "herbs"})
+    renamed = submit.call(assigned, {kind: "category", action: "rename", value: "herbs", new_value: "plants"})
+    expect(renamed["source"]).to include("category :plants do", "category :plants\n")
+    submit.call(renamed, {kind: "category", action: "delete", value: "plants"}, :unprocessable_entity)
+    expect(project.revisions.count).to eq(4)
+    expect(head(project)["categories"]).to include(a_hash_including("id" => "plants", "count" => 1))
+  end
 end

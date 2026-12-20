@@ -1,0 +1,10 @@
+{
+  "name": "crucible-carbn-frontend",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ruby/4.0-wasm-wasi": "2.10.1",
+    "@ruby/wasm-wasi": "2.10.1",
+    "@bjorn3/browser_wasi_shim": "0.4.2"
+  }
+}

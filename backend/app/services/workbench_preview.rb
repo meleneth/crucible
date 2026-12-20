@@ -31,6 +31,8 @@ class WorkbenchPreview
     raise Crucible::Invalid, "Stale source revision" unless revision == document.revision
     initial = resolve_seeds(document, seeds)
     case operation[:kind]
+    when "category"
+      updated = edit_category(document, operation, revision)
     when "members"
       updated = edit_members(document, operation, revision)
     when "create"
@@ -39,12 +41,14 @@ class WorkbenchPreview
       updated = edit_property(document, operation, revision)
     when "delete"
       key = resolve_key(document, operation[:id])
+      raise Crucible::Invalid, "Use the category editor" if key.first == :category
       updated = document.edit(remove: [key], expected_revision: revision)
       initial = initial.reject { |seed| seed == key }
     when "attribute"
       updated = edit_attribute(document, operation, revision)
     when "rename"
       key = resolve_key(document, operation[:id])
+      raise Crucible::Invalid, "Use the category editor" if key.first == :category
       name = identifier(operation[:value])
       updated = document.rename(key, name, expected_revision: revision)
       initial = initial.map { |seed| seed == key ? [key.first, name] : seed }
@@ -162,6 +166,9 @@ class WorkbenchPreview
     field = properties.keys.find { |name| name.to_s == operation[:field] }
     raise Crucible::Invalid, "Unknown editable property" unless field
     value = decode_value(operation[:value], properties.fetch(field))
+    if key.first == :item && field == :category
+      require_category!(document, value)
+    end
     document.edit({[key, field] => value}, expected_revision: revision)
   end
 
@@ -169,7 +176,9 @@ class WorkbenchPreview
     type = @domain.schema[:definitions].keys.find { |name| name.to_s == operation[:definition] }
     raise Crucible::Invalid, "Unknown definition" unless type
     definition = @domain.definition(type)
+    raise Crucible::Invalid, "Use the category editor" if type == :category
     fields = decode_fields(operation[:fields], definition[:properties])
+    require_category!(document, fields[:category]) if type == :item && fields.key?(:category)
     if definition[:relationships].values.any? { |descriptor| descriptor[:required] }
       raise Crucible::Invalid, "This definition needs a required relationship; author it in source"
     end
@@ -178,12 +187,69 @@ class WorkbenchPreview
     document.edit(insert: {key => fields}, expected_revision: revision)
   end
 
-  def creation_contract
-    @domain.schema[:definitions].map do |type, definition|
+  # Legacy source can still use implicit category symbols. Declared categories
+  # persist even with zero items, and the editor never creates a second taxonomy.
+  def categories(document)
+    records = document.workspace.records
+    counts = Hash.new(0)
+    records.each { |key, record| counts[record[:category]] += 1 if key.first == :item }
+    ids = (counts.keys + records.keys.filter_map { |type, id| id if type == :category }).uniq.sort_by(&:to_s)
+    ids.map do |id|
+      declared = records[[:category, id]]
+      {id: id, display: declared ? declared[:display] : id.to_s.tr("_", " "), declared: !declared.nil?, count: counts[id]}
+    end
+  end
+
+  def require_category!(document, id)
+    raise Crucible::Invalid, "Choose an existing category" unless categories(document).any? { |entry| entry[:id] == id }
+  end
+
+  def edit_category(document, operation, revision)
+    id = identifier(operation[:value])
+    key = [:category, id]
+    catalog = categories(document)
+    existing = catalog.find { |entry| entry[:id] == id }
+    case operation[:action]
+    when "define"
+      unless operation[:display].is_a?(String) && !operation[:display].strip.empty? && operation[:display].bytesize <= 4096
+        raise Crucible::Invalid, "Choose a category display name"
+      end
+      if existing && existing[:declared]
+        document.edit({[key, :display] => operation[:display]}, expected_revision: revision)
+      else
+        document.edit(insert: {key => {display: operation[:display]}}, expected_revision: revision)
+      end
+    when "rename"
+      raise Crucible::Invalid, "Unknown category" unless existing
+      new_id = identifier(operation[:new_value])
+      return document if new_id == id
+      raise Crucible::Invalid, "Category already exists" if catalog.any? { |entry| entry[:id] == new_id }
+      changes = document.workspace.records.each_with_object({}) do |(record_key, record), result|
+        result[[record_key, :category]] = new_id if record_key.first == :item && record[:category] == id
+      end
+      candidate = document.edit(changes, expected_revision: revision)
+      if existing[:declared]
+        candidate.rename(key, new_id, expected_revision: candidate.revision)
+      else
+        candidate.edit(insert: {[:category, new_id] => {display: existing[:display]}}, expected_revision: candidate.revision)
+      end
+    when "delete"
+      raise Crucible::Invalid, "Unknown declared category" unless existing && existing[:declared]
+      raise Crucible::Invalid, "Reassign items before deleting this category" if existing[:count].positive?
+      document.edit(remove: [key], expected_revision: revision)
+    else
+      raise Crucible::Invalid, "Unknown category operation"
+    end
+  end
+
+  def creation_contract(document)
+    @domain.schema[:definitions].reject { |type, _| type == :category }.map do |type, definition|
       required_relationships = definition[:relationships].select { |_, descriptor| descriptor[:required] }.keys
       properties = definition[:properties].map do |name, descriptor|
         resolved = @domain.resolve_type(descriptor.fetch(:type))
-        {name: name, **resolved.merge(descriptor), required: descriptor.fetch(:required, true)}
+        property = {name: name, **resolved.merge(descriptor), required: descriptor.fetch(:required, true)}
+        property[:choices] = categories(document).map { |entry| {value: entry[:id], label: entry[:display]} } if type == :item && name == :category
+        property
       end
       {name: type, creatable: required_relationships.empty?, required_relationships: required_relationships,
        properties: properties}
@@ -223,7 +289,7 @@ class WorkbenchPreview
     snapshot = @bench.snapshot(document, seeds: {materials: seeds}, catalog: true)
     # The chart gem independently validates renderer input.
     graph = snapshot[:views][:materials][:panels][:dependency_graph][:data]
-    {source: document.source, revision: document.revision, seeds: seeds, snapshot: snapshot, definitions: creation_contract,
+    {source: document.source, revision: document.revision, seeds: seeds, snapshot: snapshot, definitions: creation_contract(document), categories: categories(document),
      chart: Crucible::Charts.graph(:production, **graph)}
   end
 end

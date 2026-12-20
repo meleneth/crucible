@@ -12,6 +12,7 @@ Rails.application.routes.draw do
   resources :projects, only: %i[index create show] do
     member do
       get :initial, to: "workbenches#initial"
+      post :preview_source, to: "workbenches#preview"
       post :save_source, to: "workbenches#save"
       post :edit_source, to: "workbenches#edit"
       get :source

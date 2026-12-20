@@ -77,6 +77,8 @@ export class WorkbenchView {
     this.contentFilter = ""
     this.busy = false
     this.disposed = false
+    this.draftEpoch = 0
+    this.draftProjection = null
   }
 
   widget(name, text, cls) {
@@ -102,7 +104,7 @@ export class WorkbenchView {
     return node
   }
 
-  dispose() { this.disposed = true; this.abort?.abort() }
+  dispose() { this.disposed = true; this.abort?.abort(); this.cancelDraft() }
   status(message, error = false) {
     this.targets.status.textContent = message
     this.targets.status.classList.toggle("cw-error", error)
@@ -117,6 +119,7 @@ export class WorkbenchView {
   }
   async request(url, body, after) {
     if (this.busy || this.disposed) return
+    this.cancelDraft()
     this.abort = new AbortController()
     this.setBusy(true)
     this.status("Updating projection…")
@@ -136,12 +139,13 @@ export class WorkbenchView {
       if (!response.ok) throw new Error(result.error || "Request failed")
       if (this.disposed) return
       this.data = result
+      this.draftProjection = null
       this.pendingSeeds = null
       this.targets.source.value = result.source
       if (after) after(result)
       if (!(this.view.inspectors || []).some(entry => same(entry.id, this.selected)) && !result.chart.nodes.some(node => same(node.id, this.selected))) {
         this.selected = result.chart.nodes.find(node => node.focused &&
-          result.chart.edges.some(edge => same(edge.target, node.id)))?.id || result.chart.nodes[0]?.id || this.view.inspectors?.[0]?.id || null
+          result.chart.edges.some(edge => same(edge.target, node.id)))?.id || result.chart.nodes[0]?.id || this.view.inspectors?.find(entry => entry.id[0] !== "category")?.id || null
       }
       this.render()
       this.status("Saved revision " + result.revision_number + " · " + result.revision.slice(0, 10))
@@ -158,14 +162,57 @@ export class WorkbenchView {
   }
   discard() {
     if (!this.data || this.busy) return
+    this.cancelDraft()
+    this.draftProjection = null
     this.targets.source.value = this.data.source
     this.pendingSeeds = null
-    this.renderSeeds()
+    this.render()
     this.status("Saved revision " + this.data.revision_number + " · Draft discarded")
   }
+  cancelDraft() {
+    clearTimeout(this.draftTimer)
+    this.draftAbort?.abort()
+    this.draftEpoch++
+  }
   draftChanged() {
-    if (this.dirty) this.status("Unapplied draft · Graph shows the last valid revision")
-    else if (this.data) this.status("Saved revision " + this.data.revision_number + " · " + this.data.revision.slice(0, 10))
+    if (!this.data || this.busy || this.disposed) return
+    this.cancelDraft()
+    if (!this.dirty) {
+      if (this.draftProjection) { this.draftProjection = null; this.render() }
+      this.status("Saved revision " + this.data.revision_number + " · " + this.data.revision.slice(0, 10))
+      return
+    }
+    this.status("Unapplied draft · validating…")
+    if (this.urls.draft) {
+      const epoch = this.draftEpoch
+      this.draftTimer = setTimeout(() => this.previewDraft(epoch), 150)
+    }
+  }
+  async previewDraft(epoch = this.draftEpoch) {
+    if (!this.data || this.busy || this.disposed || epoch !== this.draftEpoch) return
+    const abort = new AbortController()
+    this.draftAbort = abort
+    const source = this.targets.source.value
+    const headers = { Accept: "application/json", "Content-Type": "application/json" }
+    const token = document.querySelector('meta[name="csrf-token"]')?.content
+    if (token) headers["X-CSRF-Token"] = token
+    try {
+      const response = await this.fetcher(this.urls.draft, {
+        method: "POST", headers, credentials: "same-origin", signal: abort.signal,
+        body: JSON.stringify({source, seeds: this.pendingSeeds ?? this.data.seeds, expected_revision_id: this.data.revision_id})
+      })
+      const result = await response.json()
+      if (this.disposed || epoch !== this.draftEpoch || source !== this.targets.source.value) return
+      if (!response.ok) throw new Error(result.error || "Draft validation failed")
+      if (result.base_revision_id !== this.data.revision_id) return
+      this.draftProjection = result
+      this.render()
+      this.status("Valid unsaved draft · Preview only; save to create a revision")
+    } catch (error) {
+      if (!this.disposed && epoch === this.draftEpoch && error.name !== "AbortError") {
+        this.status("Unsaved draft: " + error.message + " · Showing last valid projection", true)
+      }
+    }
   }
   changeSeeds(seeds) {
     if (!this.data || this.busy) return
@@ -184,30 +231,34 @@ export class WorkbenchView {
   select(id, focusGraph = false) {
     if (!this.data || this.busy) return
     this.selected = id
-    this.render()
+    this.render("selection")
     if (focusGraph) [...this.targets.graph.querySelectorAll("[data-node-key]")]
       .find(el => el.dataset.nodeKey === key(id))?.focus()
   }
-  get view() { return Object.values(this.data.snapshot?.views || {})[0] || {} }
+  get projection() { return this.draftProjection || this.data }
+  get view() { return Object.values(this.projection.snapshot?.views || {})[0] || {} }
   panel(kind) { return Object.values(this.view.panels).find(panel => panel.kind === kind)?.data }
-  node(id) { return this.data.chart.nodes.find(node => same(node.id, id)) }
+  node(id) { return this.projection.chart.nodes.find(node => same(node.id, id)) }
   label(id) {
     const entry = this.view.inspectors?.find(candidate => same(candidate.id, id))
     return this.node(id)?.label || entry?.data?.record?.fields?.display || id?.join(" / ") || "Unknown"
   }
   selectButton(id) { return this.button(this.label(id), () => this.select(id)) }
-  render() {
-    this.renderContent()
-    this.renderCreate()
-    this.renderGraph()
-    this.renderInspector()
-    this.renderCoverage()
-    this.renderAudit()
-    this.renderSeeds()
+  render(signal = "projection") {
+    let regions
+    try {
+      regions = this.reactivity?.invalidate(signal)
+    } catch (error) {
+      this.reactivity = null
+      if (this.root.dataset) this.root.dataset.reactivity = "fallback"
+      console.warn("Carbn invalidation failed; using direct renderer", error)
+    }
+    regions ??= ["content", "categories", "create", "graph", "inspector", "coverage", "audit", "seeds"]
+    for (const region of regions) this["render" + region[0].toUpperCase() + region.slice(1)]()
   }
   renderContent() {
     const el = this.targets.content
-    const entries = this.view.inspectors || []
+    const entries = (this.view.inspectors || []).filter(entry => entry.id[0] !== "category")
     const search = this.widget("input", undefined, "cw-content-search")
     search.type = "search"; search.placeholder = "Filter records"; search.value = this.contentFilter
     search.setAttribute("aria-label", "Filter content")
@@ -231,9 +282,12 @@ export class WorkbenchView {
   // Render primitive input controls from the compiled descriptor. Values
   // remain strings at the transport boundary; Ruby validates/coerces them.
   valueInput(descriptor, value, label) {
-    const input = this.widget(descriptor.base === "boolean" ? "select" : "input")
+    const input = this.widget(descriptor.choices || descriptor.base === "boolean" ? "select" : "input")
     input.setAttribute("aria-label", label)
-    if (descriptor.base === "boolean") {
+    if (descriptor.choices) {
+      input.append(new Option("Choose category…", ""))
+      descriptor.choices.forEach(choice => input.append(new Option(choice.label, choice.value)))
+    } else if (descriptor.base === "boolean") {
       input.append(new Option("Choose…", ""), new Option("True", "true"), new Option("False", "false"))
     } else if (descriptor.base === "integer" || descriptor.base === "decimal") {
       input.type = "number"; input.step = descriptor.base === "integer" ? "1" : "any"
@@ -247,9 +301,50 @@ export class WorkbenchView {
     if (value !== undefined && value !== null) input.value = String(value)
     return input
   }
+  renderCategories() {
+    const el = this.targets.categories
+    if (!el) return
+    const entries = this.projection.categories || []
+    const form = html("form", undefined, "cw-create-form")
+    const id = this.valueInput({base: "symbol", required: true}, "", "Category identity")
+    const display = this.valueInput({base: "string", required: true}, "", "Category display name")
+    const create = this.widget("primary", "Create category"); create.type = "submit"
+    form.append(this.widget("label", "Identity"), id, this.widget("label", "Display name"), display, create)
+    form.addEventListener("submit", event => {
+      event.preventDefault()
+      this.edit({kind: "category", action: "define", value: id.value, display: display.value})
+    })
+    el.replaceChildren(form)
+    for (const category of entries) {
+      const row = html("section", undefined, "cw-category-row")
+      row.append(html("h3", category.display), html("p", category.id + " · " + category.count + " items" +
+        (category.declared ? "" : " · inferred from legacy source"), "cw-muted"))
+      const labelForm = html("form", undefined, "cw-inline-form")
+      const labelInput = this.valueInput({base: "string", required: true}, category.display, "Display name for " + category.id)
+      const labelSave = this.widget("button", category.declared ? "Set label" : "Declare category"); labelSave.type = "submit"
+      labelForm.append(labelInput, labelSave)
+      labelForm.addEventListener("submit", event => {
+        event.preventDefault()
+        this.edit({kind: "category", action: "define", value: category.id, display: labelInput.value})
+      })
+      const renameForm = html("form", undefined, "cw-inline-form")
+      const newId = this.valueInput({base: "symbol", required: true}, category.id, "Rename category " + category.id)
+      const rename = this.widget("button", "Rename identity"); rename.type = "submit"
+      renameForm.append(newId, rename)
+      renameForm.addEventListener("submit", event => {
+        event.preventDefault()
+        this.edit({kind: "category", action: "rename", value: category.id, new_value: newId.value})
+      })
+      row.append(labelForm, renameForm)
+      if (category.declared && category.count === 0) row.append(this.button("Delete category", () => {
+        if (window.confirm("Delete unused category " + category.id + "?")) this.edit({kind: "category", action: "delete", value: category.id})
+      }, "cw-button cw-danger"))
+      el.append(row)
+    }
+  }
   renderCreate() {
     const el = this.targets.create
-    const definitions = this.data.definitions || []
+    const definitions = this.projection.definitions || []
     if (!definitions.length) { el.replaceChildren(html("p", "No authorable definitions.", "cw-muted")); return }
     if (!definitions.some(definition => definition.name === this.createType)) this.createType = definitions[0].name
     const type = this.widget("select")
@@ -260,6 +355,10 @@ export class WorkbenchView {
     form.append(this.widget("label", "Definition"), type)
     const definition = definitions.find(candidate => candidate.name === this.createType)
     type.addEventListener("change", () => { this.createType = type.value; this.renderCreate() })
+    if (definition.properties.some(property => property.required && property.choices?.length === 0)) {
+      form.append(html("p", "Create a category in the Categories tab first.", "cw-muted"))
+      el.replaceChildren(form); return
+    }
     if (!definition.creatable) {
       form.append(html("p", "Create this definition in source to supply its required relationships.", "cw-muted"))
       el.replaceChildren(form); return
@@ -348,7 +447,7 @@ export class WorkbenchView {
     field.append(form); container.append(field)
   }
   renderGraph() {
-    const { nodes, edges } = this.data.chart
+    const { nodes, edges } = this.projection.chart
     const layout = layoutGraph(nodes, edges)
     const drawing = svg("svg", { viewBox: "0 0 " + layout.width + " " + layout.height,
       width: layout.width, height: layout.height, "aria-label": "Directed dependency graph" })
@@ -419,7 +518,7 @@ export class WorkbenchView {
       el.append(this.button(seeded ? "Remove starting resource" : "Add starting resource", () =>
         this.changeSeeds(seeded ? seeds.filter(id => !same(id, record.id)) : [...seeds, record.id]), "cw-button"))
     }
-    const definition = (this.data.definitions || []).find(def => def.name === record.id[0])
+    const definition = (this.projection.definitions || []).find(def => def.name === record.id[0])
     this.section(el, "Properties", definition?.properties.length || 0)
     for (const property of definition?.properties || []) {
       if (record.fields[property.name] === undefined) continue
@@ -447,7 +546,7 @@ export class WorkbenchView {
       row.append(this.selectButton(peer), html("span", title(edge.role), "cw-muted"))
       for (const [attribute, value] of Object.entries(edge.attributes || {})) {
         if (typeof value !== "number") { row.append(html("span", title(attribute) + ": " + String(value))); continue }
-        const index = this.data.chart.edges.findIndex(candidate => same(candidate.address, edge.address))
+        const index = this.projection.chart.edges.findIndex(candidate => same(candidate.address, edge.address))
         if (index < 0) continue
         const form = html("form", undefined, "cw-inline-form")
         const input = this.widget("input"); input.type = "number"; input.step = "any"; input.value = value
