@@ -468,13 +468,14 @@ export class WorkbenchView {
   // The Ruby AST supplies every existing shape. No Ruby parser or evaluator
   // lives in this view; the edit command still goes through Prism.
   metaLiteralInput(descriptor, value = "", path = [], shape = undefined) {
-    if (!["hash", "literal"].includes(descriptor.format) && !["list", "map"].includes(shape?.kind)) {
+    if (!["hash", "literal", "expression"].includes(descriptor.format) && !["list", "map"].includes(shape?.kind)) {
       return this.metaLeafInput(descriptor, value, path)
     }
+    const expression = descriptor.format === "expression"
     const group = html("div", undefined, "cw-create-form")
     const mode = this.valueInput({choices: [
       {value: "literal", label: "Literal"}, {value: "list", label: "List"}, {value: "map", label: "Map"}
-    ], required: descriptor.required, placeholder: "Not supplied"}, shape?.kind || (value ? "literal" : descriptor.required ? (descriptor.format === "hash" ? "map" : "literal") : ""), title(descriptor.token) + " shape")
+    ], required: descriptor.required, placeholder: "Not supplied"}, shape?.kind || (value ? "literal" : descriptor.required ? (descriptor.format === "hash" ? "map" : expression ? "list" : "literal") : ""), title(descriptor.token) + " shape")
     const content = html("div", undefined, "cw-create-form")
     group.append(mode, content)
     let read = () => ""
@@ -482,7 +483,7 @@ export class WorkbenchView {
       content.replaceChildren()
       if (!mode.value) { read = () => ""; return }
       if (mode.value === "literal") {
-        const input = this.metaLeafInput({...descriptor, format: "literal", required: true}, initial?.value || "", path)
+        const input = this.metaLeafInput({...descriptor, format: "literal", provider: expression ? undefined : descriptor.provider, required: true}, initial?.value || "", path)
         content.append(input); read = () => input.value
         return
       }
@@ -493,19 +494,23 @@ export class WorkbenchView {
         const keyInput = isMap ? this.valueInput({base: "string", required: true}, entry?.key || "", "Map key (symbol)") : null
         if (keyInput) {keyInput.placeholder = ":key"; row.append(keyInput)}
         const item = isMap ? entry?.value : entry
-        const input = this.metaLiteralInput({token: isMap ? "value" : "member", format: "literal", required: true,
-          provider: isMap ? undefined : descriptor.provider}, item?.value || "", path, item)
+        const operator = expression && !isMap && rows.length === 0
+        const input = this.metaLiteralInput({token: operator ? "operator" : isMap ? "value" : "member",
+          format: operator ? "symbol" : expression && !isMap ? "expression" : "literal", required: true,
+          provider: isMap ? undefined : descriptor.provider}, item?.value || "", path, item || (expression && !operator ? {kind: "literal", value: ""} : undefined))
         row.append(input)
         const readRow = () => isMap ? keyInput.value + " => " + input.value : input.value
         rows.push(readRow)
         const remove = this.button("Remove " + (isMap ? "entry" : "member"), () => {
           rows.splice(rows.indexOf(readRow), 1); row.remove()
         }, "cw-button"); remove.type = "button"
-        row.append(remove); list.append(row)
+        if (!operator) row.append(remove)
+        list.append(row)
       }
       const more = this.button(isMap ? "Add entry" : "Add member", () => add(), "cw-button"); more.type = "button"
       content.append(list, more)
       if (initial?.kind === mode.value) (isMap ? initial.entries : initial.items).forEach(add)
+      if (expression && !isMap && !rows.length) add()
       read = () => (isMap ? "{" : "[") + rows.map(row => row()).join(", ") + (isMap ? "}" : "]")
     }
     mode.addEventListener("change", () => render())
@@ -717,6 +722,7 @@ export class WorkbenchView {
         query_count: (container, component, result) => card(container, component, el =>
           el.append(html("p", result ? String(result.count) : "—", "cw-query-count"))),
         query_groups: (container, component, result) => card(container, component, el => this.renderQueryGroups(el, result)),
+        query_summary: (container, component, result) => card(container, component, el => this.renderQuerySummary(el, result)),
         record_create: (container, component, definitions) => card(container, component, el =>
           this.renderCreate(el, definitions.filter(def => !component.definition || def.name === component.definition), this.surfaceState(component))),
         record_inspector: (container, component, data) => recordCard(container, component, data, (el, record) => this.renderInspector(el, record)),
@@ -765,15 +771,27 @@ export class WorkbenchView {
     if (!result) { el.append(html("p", "Query result unavailable.", "cw-muted")); return }
     const table = this.widget("table"), head = this.tablePart("thead"), tr = this.tablePart("tr")
     tr.append(this.tablePart("th", title(result.group_by)), this.tablePart("th", "Count"))
+    for (const aggregate of result.aggregates || []) tr.append(this.tablePart("th", aggregate.label))
     head.append(tr); table.append(head)
     const body = this.tablePart("tbody")
     for (const group of result.groups || []) {
       const row = this.tablePart("tr")
       row.append(this.tablePart("td", this.queryValue(group.value)), this.tablePart("td", String(group.count)))
+      for (const value of group.values || []) row.append(this.tablePart("td", this.queryValue(value)))
       body.append(row)
     }
     table.append(body); el.append(table)
     if (!result.groups?.length) el.append(html("p", "No matching records.", "cw-muted"))
+  }
+  renderQuerySummary(el, result) {
+    if (!result) { el.append(html("p", "Query result unavailable.", "cw-muted")); return }
+    const table = this.widget("table"), body = this.tablePart("tbody")
+    for (const [index, aggregate] of (result.aggregates || []).entries()) {
+      const row = this.tablePart("tr")
+      row.append(this.tablePart("td", aggregate.label), this.tablePart("td", this.queryValue(result.totals[index])))
+      body.append(row)
+    }
+    table.append(body); el.append(table)
   }
   renderProjectSurface() {
     const el = this.targets.projectSurface

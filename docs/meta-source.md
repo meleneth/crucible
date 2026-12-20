@@ -309,4 +309,52 @@ layout change; an unchanged source-only comment does not refresh it.
 Queries are bounded to 32 per view and 16 predicates, audit terms, columns and
 sort keys per query. The general source and record limits still apply; the
 self-describing language-design lab has a separate 512-record bound because
-its expanded bootstrap dataset contains 298 records.
+its expanded bootstrap dataset contains 328 records.
+
+## Typed calculations and aggregates
+
+Queries can declare virtual scalar fields without changing any project records:
+
+    query :recipe_economics, from: :action do
+      calculate :input_cost, [:sum, [:related, :inputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
+      calculate :output_value, [:sum, [:related, :outputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
+      calculate :net_value, [:subtract, [:calc, :output_value], [:calc, :input_cost]]
+      column :input_cost
+      column :net_value
+      order_by :net_value, direction: :desc
+      aggregate :average_net, :mean, :net_value
+      aggregate :known_costs, :count_present, :input_cost
+    end
+
+Expressions are literal trees compiled against the domain. `field` reads a
+property of the current record; `related` traverses an authored relationship
+and evaluates its child expression at each target; `edge` reads attributes
+on that relationship member. Nested traversals are explicit and finite; all
+polymorphic target branches must agree on compatible scalar types.
+`metric` references the existing dependency analysis and `calc` references
+another calculated field of the query root. Calculations may forward-reference
+each other but not form cycles or shadow properties. Derived queries inherit
+calculations (not aggregates). Calculations can be used in predicates, columns,
+ordering, grouping and aggregates.
+
+Arithmetic operators are `add`, `subtract`, `multiply` and `divide`;
+`coalesce` explicitly supplies a fallback for an unknown scalar. Collection
+reducers are `sum`, `product`, `mean`, `minimum`, `maximum`, `count`
+and `count_present`. A numeric reduction with an unknown member is unknown,
+rather than silently dropping it. Empty sums/products are 0/1 respectively;
+other empty numeric reductions are unknown. Division by zero and out-of-range
+numeric results are unknown. Numeric calculations are bounded to the portable
+safe magnitude 2^53-1. An expression has at most 128 compiled nodes, depth 12,
+and evaluation is bounded to one million steps per query evaluation pass.
+
+An aggregate projects a labeled typed total over the matching rows; if the
+query groups rows, the same aggregate is projected for each group. The
+`query_summary` widget renders aggregate totals; `query_groups` renders group
+counts and aggregates. The Meta-DSL language dataset describes both new
+declarations and the expression-operator choices; the structured literal
+editor can edit nested expressions without executing authored code.
+
+Rovlem's starter includes illustrative prices and recipe durations, with
+input cost, output value, net value and production units per minute. These
+are analytical estimates from the authored data, not a recursive acquisition
+cost model or a time-based economic simulation.

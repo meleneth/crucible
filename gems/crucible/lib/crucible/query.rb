@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "query_expression"
+
 module Crucible
   # A bounded relational query over a single immutable workspace revision and
   # the current view's existing dependency report. No authored Ruby executes.
@@ -30,11 +32,33 @@ module Crucible
         raise Invalid, "Cyclic query #{name}" if active[name]
         raw = definitions.fetch(name) { raise Invalid, "Unknown query #{name}" }
         active[name] = true
-        type = raw[:from] || resolve.call(raw[:based_on])[:definition]
+        parent = resolve.call(raw[:based_on]) if raw[:based_on]
+        type = raw[:from] || parent.fetch(:definition)
         properties = domain.definition(type)[:properties]
+        calculations = parent ? parent[:calculations].dup : {}
+        pending = raw[:calculations]
+        collision = pending.keys & (properties.keys + calculations.keys)
+        raise Invalid, "Duplicate calculation or property #{collision.first}" unless collision.empty?
+        visiting = {}
+        calculate_type = lambda do |field|
+          return calculations[field][:type] if calculations.key?(field)
+          raise Invalid, "Cyclic calculation #{field}" if visiting[field]
+          expression = pending.fetch(field) { raise Invalid, "Unknown calculation #{field}" }
+          visiting[field] = true
+          compiler = QueryExpression::Compiler.new(domain, &calculate_type)
+          node = compiler.compile(expression, type)
+          raise Invalid, "Calculation must return a scalar" unless QueryExpression.scalar?(node[:type])
+          calculations[field] = node
+          visiting.delete(field)
+          node[:type]
+        end
+        pending.each_key { |field| calculate_type.call(field) }
+        raise Invalid, "Too many inherited calculations" if calculations.size > MAX_TERMS
         field_type = lambda do |kind, field|
           if kind == :metric
             METRICS.fetch(field) { raise Invalid, "Unknown query metric #{field}" }
+          elsif calculations.key?(field)
+            calculations.fetch(field)[:type]
           else
             descriptor = properties.fetch(field) { raise Invalid, "Unknown query property #{field} on #{type}" }
             domain.resolve_type(descriptor.fetch(:type)).fetch(:base)
@@ -71,7 +95,14 @@ module Crucible
         end
         group = raw[:group_by]
         group_type = field_type.call(:property, group) if group
-        compiled[name] = raw.merge(definition: type, columns: columns, group_type: group_type)
+        aggregates = raw[:aggregates].map do |aggregate|
+          base = field_type.call(aggregate[:kind], aggregate[:field])
+          label = aggregate[:label] || aggregate[:name].to_s.tr("_", " ")
+          raise Invalid, "Invalid aggregate label" unless label.is_a?(String) && !label.strip.empty?
+          aggregate.merge(type: QueryExpression.reducer_type(aggregate[:operator], base), label: label)
+        end
+        compiled[name] = raw.merge(definition: type, columns: columns, group_type: group_type,
+          calculations: calculations, aggregates: aggregates)
         active.delete(name)
         compiled[name]
       end
@@ -92,8 +123,7 @@ module Crucible
         [flag, ids.to_h { |id| [id, true] }]
       end
       cache = {}
-      value_for = lambda do |id, kind, field|
-        return records.fetch(id)[field] if kind == :property
+      metric_for = lambda do |id, field|
         return nil unless nodes[id]
         cache.fetch([id, field]) do
           entry = progression[id]
@@ -109,10 +139,33 @@ module Crucible
           end
         end
       end
+      evaluator = QueryExpression::Evaluator.new(graph.workspace, &metric_for)
       results = {}
       run = lambda do |name|
         return results[name] if results.key?(name)
         spec = queries.fetch(name)
+        calculation_cache = {}
+        calculate = lambda do |id, field|
+          calculation_cache.fetch([id, field]) do
+            node = spec[:calculations].fetch(field)
+            calculation_cache[[id, field]] = evaluator.evaluate(node, id) { |ref| calculate.call(id, ref) }
+          end
+        end
+        value_for = lambda do |id, kind, field|
+          if kind == :metric
+            metric_for.call(id, field)
+          elsif spec[:calculations].key?(field)
+            calculate.call(id, field)
+          else
+            records.fetch(id)[field]
+          end
+        end
+        aggregate_values = lambda do |members|
+          spec[:aggregates].map do |aggregate|
+            values = members.map { |id| QueryExpression.bounded(value_for.call(id, aggregate[:kind], aggregate[:field])) }
+            QueryExpression.reduce(aggregate[:operator], values)
+          end
+        end
         ids = if spec[:based_on]
           run.call(spec[:based_on])[:rows].map { |row| row[:id] }
         else
@@ -141,10 +194,18 @@ module Crucible
           {id: id, values: spec[:columns].map { |column| value_for.call(id, column[:kind], column[:field]) }}
         end
         result = {definition: spec[:definition], columns: spec[:columns], rows: rows, count: rows.size}
+        unless spec[:aggregates].empty?
+          result[:aggregates] = spec[:aggregates]
+          result[:totals] = aggregate_values.call(ids)
+        end
         if spec[:group_by]
-          groups = ids.group_by { |id| records.fetch(id)[spec[:group_by]] }
+          groups = ids.group_by { |id| value_for.call(id, :property, spec[:group_by]) }
           result[:group_by] = spec[:group_by]
-          result[:groups] = groups.map { |value, members| {value: value, count: members.size} }
+          result[:groups] = groups.map do |value, members|
+            group = {value: value, count: members.size}
+            group[:values] = aggregate_values.call(members) unless spec[:aggregates].empty?
+            group
+          end
             .sort_by { |group| [-group[:count], group[:value].nil? ? 1 : 0, group[:value].to_s] }
         end
         results[name] = result
@@ -174,7 +235,7 @@ module Crucible
           raise Invalid, "Query needs exactly one from or based_on"
         end
         Query.identifier!(from.nil? ? based_on : from)
-        @spec = {from: from, based_on: based_on, predicates: [], audits: [], columns: [], orders: []}
+        @spec = {from: from, based_on: based_on, predicates: [], audits: [], columns: [], orders: [], calculations: {}, aggregates: []}
       end
 
       def where(field, operator, value = nil) = term(:predicates, kind: :property, field: field, operator: operator, value: value)
@@ -189,6 +250,18 @@ module Crucible
       def order_by(field, direction: :asc, metric: false)
         raise Invalid, "Expected boolean metric flag" unless metric == true || metric == false
         term(:orders, kind: metric ? :metric : :property, field: field, direction: direction)
+      end
+      def calculate(name, expression)
+        Query.identifier!(name)
+        raise Invalid, "Duplicate calculation #{name}" if @spec[:calculations].key?(name)
+        raise Invalid, "Too many calculations" if @spec[:calculations].size >= MAX_TERMS
+        @spec[:calculations][name] = expression
+      end
+      def aggregate(name, operator, field, label: nil, metric: false)
+        Query.identifier!(name)
+        raise Invalid, "Duplicate aggregate #{name}" if @spec[:aggregates].any? { |term| term[:name] == name }
+        raise Invalid, "Expected boolean metric flag" unless metric == true || metric == false
+        term(:aggregates, name: name, operator: operator, kind: metric ? :metric : :property, field: field, label: label)
       end
       def group_by(field)
         Query.identifier!(field)

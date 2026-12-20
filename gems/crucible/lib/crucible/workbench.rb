@@ -90,6 +90,9 @@ module Crucible
             if widget == :query_groups && !query[:group_by]
               raise Invalid, "Query groups widget requires group_by"
             end
+            if widget == :query_summary && query[:aggregates].empty?
+              raise Invalid, "Query summary widget requires aggregates"
+            end
           end
           requested << widget if PANEL_KINDS.include?(widget)
           requested << :content_inspector if widget == :record_inspector

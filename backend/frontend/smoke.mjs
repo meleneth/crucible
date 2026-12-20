@@ -49,6 +49,33 @@ const edited = session.meta({source: editor.editor.source, expected_revision: ed
 assert.equal(edited.ok, true)
 assert.ok(edited.editor.source.includes("definition :item do"))
 assert.equal(session.meta({source: "system('no')"}).ok, false)
+const economicsSource = `item :ore do
+  display "Ore"
+  category :ore
+  tier 1
+  unit_value 2.0
+end
+item :iron do
+  display "Iron"
+  category :bar
+  tier 2
+  unit_value 9.0
+end
+action :smelt do
+  label "Smelt"
+  duration_seconds 6.0
+  consumes :ore, 2
+  produces :iron, 1
+end
+`
+const economics = session.preview({source: economicsSource, meta_source: first.projection.meta_source, seeds: []})
+assert.equal(economics.ok, true, economics.error)
+const recipe = economics.projection.snapshot.views.materials.queries.recipe_economics
+assert.deepEqual(recipe.rows, [{id: ["action", "smelt"], values: [6, 4, 9, 5, 10]}])
+assert.deepEqual(recipe.totals, [5, 1])
+const slower = session.preview({source: economicsSource.replace("6.0", "12.0"), meta_source: first.projection.meta_source, seeds: []})
+assert.equal(slower.ok, true, slower.error)
+assert.equal(slower.projection.snapshot.views.materials.queries.recipe_economics.rows[0].values[4], 5)
 console.log("WASM semantic smoke passed; Prism " + session.prism)
 
 if (process.argv[3]) {

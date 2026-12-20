@@ -369,6 +369,21 @@ RSpec.describe "Persistent project workbench", type: :request do
     submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
   end
 
+  it "recomputes persisted recipe economics after an authored duration edit" do
+    project = create_project
+    first = head(project)
+    result = first.dig("snapshot", "views", "materials", "queries", "recipe_economics")
+    expect(result.fetch("rows").first.fetch("values")).to eq([6.0, 7.0, 9.0, 2.0, 10.0])
+    expect(result.fetch("totals")).to eq([2.0, 1])
+    post "/projects/#{project.id}/save_source", params: {source: first.fetch("source").sub("duration_seconds 6.0", "duration_seconds 12.0"),
+      meta_source: first.fetch("meta_source"), seeds: first.fetch("seeds"), expected_revision_id: first.fetch("revision_id")}, as: :json
+    expect(response).to have_http_status(:ok)
+    updated = head(project)
+    expect(updated.dig("snapshot", "views", "materials", "queries", "recipe_economics", "rows").first.fetch("values")).to eq([12.0, 7.0, 9.0, 2.0, 5.0])
+    expect(updated.fetch("meta_source")).to eq(first.fetch("meta_source"))
+    expect(project.revisions.count).to eq(2)
+  end
+
   it "reprojects and persists a named query without rewriting project records" do
     project = create_project
     first = head(project)

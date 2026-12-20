@@ -243,12 +243,14 @@ module Crucible
             property :display, :string
             property :category, :symbol, catalog: :category
             property :tier, :positive_count
+            property :unit_value, :decimal, minimum: 0, required: false
           end
           definition :milestone do
             property :display, :string
           end
           definition :action do
             property :display, :string
+            property :duration_seconds, :decimal, minimum: 0.001, required: false
             consumes :inputs, :ingredient
             requires :requirements, :prerequisite
             capability :alternatives, :facility
@@ -309,6 +311,8 @@ module Crucible
               metric :progression_state, label: "Acquisition"
               order_by :tier
               group_by :category
+              aggregate :average_value, :mean, :unit_value, label: "Mean unit value"
+              aggregate :priced, :count_present, :unit_value, label: "Priced materials"
             end
             query :missing_sources, based_on: :material_catalog do
               audit :missing_producers
@@ -320,6 +324,21 @@ module Crucible
               audit :blocked_processes
               metric :blocked_requirements, label: "Blocked requirements"
               order_by :blocked_requirements, metric: true, direction: :desc
+            end
+            query :recipe_economics, from: :action do
+              calculate :input_cost, [:sum, [:related, :inputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
+              calculate :output_value, [:sum, [:related, :outputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
+              calculate :output_units, [:sum, [:related, :outputs, [:edge, :quantity]]]
+              calculate :net_value, [:subtract, [:calc, :output_value], [:calc, :input_cost]]
+              calculate :units_per_minute, [:multiply, 60, [:divide, [:calc, :output_units], [:field, :duration_seconds]]]
+              column :duration_seconds, label: "Seconds"
+              column :input_cost
+              column :output_value
+              column :net_value
+              column :units_per_minute, label: "Output units/min"
+              aggregate :average_net, :mean, :net_value, label: "Average listed net value"
+              aggregate :costed_recipes, :count_present, :input_cost, label: "Recipes with known cost"
+              order_by :net_value, direction: :desc
             end
             surface do
               layout :workspace do
@@ -340,6 +359,8 @@ module Crucible
                 end
                 component :missing_source_rows, widget: :query_table, binding: :query, command: :select, query: :missing_sources, display: "Missing source priorities"
                 component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
+                component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
+                component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
                 component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
                 component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
                 layout :checks, binding: :columns do
@@ -401,12 +422,14 @@ module Crucible
           property :display, :string
           property :category, :symbol, catalog: :category
           property :tier, :positive_count
+          property :unit_value, :decimal, minimum: 0, required: false
         end
         definition :milestone do
           property :display, :string
         end
         definition :action do
           property :display, :string
+          property :duration_seconds, :decimal, minimum: 0.001, required: false
           consumes :inputs, :ingredient
           requires :requirements, :prerequisite
           capability :alternatives, :facility
@@ -470,6 +493,8 @@ module Crucible
             metric :progression_state, label: "Acquisition"
             order_by :tier
             group_by :category
+            aggregate :average_value, :mean, :unit_value, label: "Mean unit value"
+            aggregate :priced, :count_present, :unit_value, label: "Priced materials"
           end
           query :missing_sources, based_on: :material_catalog do
             audit :missing_producers
@@ -481,6 +506,21 @@ module Crucible
             audit :blocked_processes
             metric :blocked_requirements, label: "Blocked requirements"
             order_by :blocked_requirements, metric: true, direction: :desc
+          end
+          query :recipe_economics, from: :action do
+            calculate :input_cost, [:sum, [:related, :inputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
+            calculate :output_value, [:sum, [:related, :outputs, [:multiply, [:edge, :quantity], [:field, :unit_value]]]]
+            calculate :output_units, [:sum, [:related, :outputs, [:edge, :quantity]]]
+            calculate :net_value, [:subtract, [:calc, :output_value], [:calc, :input_cost]]
+            calculate :units_per_minute, [:multiply, 60, [:divide, [:calc, :output_units], [:field, :duration_seconds]]]
+            column :duration_seconds, label: "Seconds"
+            column :input_cost
+            column :output_value
+            column :net_value
+            column :units_per_minute, label: "Output units/min"
+            aggregate :average_net, :mean, :net_value, label: "Average listed net value"
+            aggregate :costed_recipes, :count_present, :input_cost, label: "Recipes with known cost"
+            order_by :net_value, direction: :desc
           end
           surface do
             layout :workspace do
@@ -501,6 +541,8 @@ module Crucible
               end
               component :missing_source_rows, widget: :query_table, binding: :query, command: :select, query: :missing_sources, display: "Missing source priorities"
               component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
+              component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
+              component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
               component :categories, widget: :category_editor, binding: :categories, command: :edit_categories, display: "Material categories"
               component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
               layout :checks, binding: :columns do
@@ -519,21 +561,25 @@ module Crucible
           label "Iron ore"
           category :ore
           tier 2
+          unit_value 2.0
         end
         item :coal do
           label "Coal"
           category :fuel
           tier 1
+          unit_value 3.0
         end
         item :iron do
           label "Iron bars"
           category :bar
           tier 2
+          unit_value 9.0
         end
         item :tin do
           label "Tin bars"
           category :bar
           tier 2
+          unit_value 7.0
         end
         milestone :smithing_20 do
           display "Smithing 20"
@@ -546,6 +592,7 @@ module Crucible
         end
         action :smelt do
           label "Smelt iron"
+          duration_seconds 6.0
           consumes :ore, 2 # ore required per smelt
           consumes :coal, 1
           requires :smithing_20

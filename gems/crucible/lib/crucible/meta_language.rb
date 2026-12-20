@@ -30,6 +30,8 @@ module Crucible
           property :binding_keyword, :symbol, required: false
           property :follow_keyword, :symbol, required: false
           relationship :follow_scope, target: :declaration, required: false
+          property :follow_all, :boolean, required: false
+          relationship :includes, target: :choice_provider, many: true, required: false
         end
         definition :argument do
           relationship :provider, target: :choice_provider, required: false, semantic: :requires
@@ -1449,7 +1451,7 @@ module Crucible
         value :starting_resources
       end
       choice_provider :project_widgets do
-        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups]
+        literals [:message, :record_list, :record_create, :record_inspector, :record_properties, :record_relationships, :record_progression, :dependency_graph, :coverage_matrix, :audit_panel, :starting_resources, :category_editor, :query_table, :query_count, :query_groups, :query_summary]
       end
       choice :none do
         value :none
@@ -1836,6 +1838,7 @@ module Crucible
         source_scope :workbench_view
       end
       choice_provider :query_fields do
+        includes [:query_calculations]
         sources [:definition_property]
         binding_scope :view_query
         source_scope :domain_definition
@@ -1844,6 +1847,7 @@ module Crucible
         follow_scope :workbench_view
       end
       choice_provider :query_order_fields do
+        includes [:query_calculations]
         sources [:definition_property]
         binding_scope :view_query
         source_scope :domain_definition
@@ -1852,9 +1856,151 @@ module Crucible
         follow_scope :workbench_view
         literals [:incoming, :outgoing, :upstream, :downstream, :unconnected_peers, :progression_state, :blocked_requirements, :producer_count]
       end
+      declaration :query_calculate do
+        scope :query
+        token :calculate
+      end
+      argument :query_calculate_positional_name do
+        declaration :query_calculate
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :query_calculate_positional_expression do
+        declaration :query_calculate
+        token :expression
+        placement :positional
+        format :expression
+        position 1
+        required true
+        variadic false
+        provider :expression_operators
+      end
+      declaration :query_aggregate do
+        scope :query
+        token :aggregate
+      end
+      argument :query_aggregate_positional_name do
+        declaration :query_aggregate
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :query_aggregate_positional_operator do
+        declaration :query_aggregate
+        token :operator
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+        provider :aggregate_operators
+      end
+      argument :query_aggregate_positional_field do
+        declaration :query_aggregate
+        token :field
+        placement :positional
+        format :symbol
+        position 2
+        required true
+        variadic false
+        provider :query_order_fields
+      end
+      argument :query_aggregate_keyword_label do
+        declaration :query_aggregate
+        token :label
+        placement :keyword
+        format :literal
+        position 3
+        required false
+        variadic false
+      end
+      argument :query_aggregate_keyword_metric do
+        declaration :query_aggregate
+        token :metric
+        placement :keyword
+        format :boolean
+        position 4
+        required false
+        variadic false
+      end
+      choice :query_summary do
+        value :query_summary
+      end
+      choice :field do
+        value :field
+      end
+      choice :edge do
+        value :edge
+      end
+      choice :metric do
+        value :metric
+      end
+      choice :calc do
+        value :calc
+      end
+      choice :related do
+        value :related
+      end
+      choice :add do
+        value :add
+      end
+      choice :subtract do
+        value :subtract
+      end
+      choice :multiply do
+        value :multiply
+      end
+      choice :divide do
+        value :divide
+      end
+      choice :coalesce do
+        value :coalesce
+      end
+      choice :sum do
+        value :sum
+      end
+      choice :product do
+        value :product
+      end
+      choice :mean do
+        value :mean
+      end
+      choice :minimum do
+        value :minimum
+      end
+      choice :maximum do
+        value :maximum
+      end
+      choice :count do
+        value :count
+      end
+      choice :count_present do
+        value :count_present
+      end
+      choice_provider :expression_operators do
+        literals [:field, :edge, :metric, :calc, :related, :add, :subtract, :multiply, :divide, :coalesce, :sum, :product, :mean, :minimum, :maximum, :count, :count_present]
+      end
+      choice_provider :aggregate_operators do
+        literals [:sum, :product, :mean, :minimum, :maximum, :count, :count_present]
+      end
+      choice_provider :query_calculations do
+        sources [:query_calculate]
+        binding_scope :view_query
+        source_scope :view_query
+        follow_keyword :based_on
+        follow_scope :workbench_view
+        follow_all true
+      end
     DSL
 
-    FORMATS = %i[symbol boolean number literal hash].freeze
+    FORMATS = %i[symbol boolean number literal hash expression].freeze
 
     def self.document
       @document ||= begin
@@ -1881,15 +2027,28 @@ module Crucible
         source = fields[:source_scope]
         raise Invalid, "Choice provider scopes must be paired" unless binding.nil? == source.nil?
         keyword, follow, container = fields.values_at(:binding_keyword, :follow_keyword, :follow_scope)
-        if (keyword && !binding) || (follow.nil? != container.nil?) || (follow && !keyword)
+        follow_all = fields.fetch(:follow_all, false)
+        if (keyword && !binding) || (follow.nil? != container.nil?) || (follow && !keyword && !follow_all) ||
+           (follow_all && (!follow || keyword || binding != source || !binding))
           raise Invalid, "Invalid choice provider keyword binding"
         end
         selectors = fields.fetch(:sources, []).map { |ref| declarations.fetch(ref) }
         literals = fields.fetch(:literals, []).map { |ref| records.fetch([:choice, ref]).fetch(:value) }
         [id, {sources: selectors, literals: literals, binding_scope: binding && declarations.fetch(binding),
               source_scope: source && declarations.fetch(source), binding_keyword: keyword, follow_keyword: follow,
-              follow_scope: container && declarations.fetch(container)}]
+              follow_scope: container && declarations.fetch(container), follow_all: follow_all, includes: fields.fetch(:includes, [])}]
       end.to_h
+      visited = {}
+      visiting = {}
+      check_provider = lambda do |id|
+        return if visited[id]
+        raise Invalid, "Cyclic choice provider inclusion" if visiting[id]
+        visiting[id] = true
+        providers.fetch(id)[:includes].each { |ref| check_provider.call(ref) }
+        visiting.delete(id)
+        visited[id] = true
+      end
+      providers.each_key { |id| check_provider.call(id) }
       arguments = records.filter_map do |(type, _), fields|
         fields if type == :argument
       end.group_by { |fields| fields[:declaration] }

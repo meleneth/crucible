@@ -129,8 +129,10 @@ module Crucible
       providers.each do |id, provider|
         candidates = @index.keys.select { |path| provider[:sources].any? { |selector| matches.call(path, selector) } }
         if provider[:binding_scope]
+          path_scope = provider[:binding_scope] == provider[:source_scope] && !provider[:binding_keyword]
           by_owner = candidates.group_by do |path|
-            identities[ancestor.call(path, provider[:source_scope])]
+            owner = ancestor.call(path, provider[:source_scope])
+            path_scope ? owner : identities[owner]
           end
           lookup = {}
           if provider[:follow_scope]
@@ -140,32 +142,62 @@ module Crucible
               lookup[[container, identities[path]]] ||= path if identities[path]
             end
           end
-          owner_for = lambda do |binding|
-            return identities[binding] unless provider[:binding_keyword]
+          owners_for = lambda do |binding|
+            if provider[:follow_all]
+              owners = []
+              while binding && !owners.include?(binding)
+                owners << binding
+                ref = keywords.fetch(binding)[provider[:follow_keyword]]
+                container = ancestor.call(binding, provider[:follow_scope])
+                binding = ref.is_a?(Symbol) ? lookup[[container, ref]] : nil
+              end
+              return owners
+            end
+            return [path_scope ? binding : identities[binding]].compact unless provider[:binding_keyword]
             seen = {}
             while binding && !seen[binding]
               seen[binding] = true
               args = keywords.fetch(binding)
               owner = args[provider[:binding_keyword]]
-              return owner if owner.is_a?(Symbol)
+              return [owner] if owner.is_a?(Symbol)
               break unless provider[:follow_keyword] && args[provider[:follow_keyword]].is_a?(Symbol)
               container = ancestor.call(binding, provider[:follow_scope])
               binding = lookup[[container, args[provider[:follow_keyword]]]]
             end
-            nil
+            []
           end
           @index.keys.each do |path|
             binding = ancestor.call(path, provider[:binding_scope])
             next unless binding
-            owner = owner_for.call(binding)
-            values = (owner ? by_owner.fetch(owner, []) : []).filter_map { |candidate| identities[candidate] }
+            owners = owners_for.call(binding)
+            values = owners.flat_map { |owner| by_owner.fetch(owner, []) }.filter_map { |candidate| identities[candidate] }
             (scoped[path.join(".")] ||= {})[id] = (provider[:literals] + values).uniq.sort.map(&:inspect)
           end
         else
           global[id] = (provider[:literals] + candidates.filter_map { |path| identities[path] }).uniq.sort.map(&:inspect)
         end
       end
-      {global: global, scoped: scoped}
+      # An authored provider can union other providers without adding
+      # special knowledge of query fields to the syntax editor.
+      memo = {}
+      combined = lambda do |id, path|
+        memo.fetch([id, path]) do
+          own = scoped.fetch(path, {}).fetch(id, global.fetch(id, []))
+          values = own + providers.fetch(id)[:includes].flat_map { |ref| combined.call(ref, path) }
+          memo[[id, path]] = values.uniq.sort
+        end
+      end
+      merged_global = global.dup
+      merged_scoped = scoped.transform_values(&:dup)
+      providers.each do |id, provider|
+        next if provider[:includes].empty?
+        merged_global[id] = combined.call(id, nil)
+        scoped.each_key do |path|
+          values = combined.call(id, path)
+          merged_scoped[path][id] = values if values != merged_global[id] || scoped[path].key?(id)
+        end
+      end
+      {global: merged_global, scoped: merged_scoped}
     end
 
     def literal_shape(node)

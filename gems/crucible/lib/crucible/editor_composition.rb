@@ -24,6 +24,7 @@ module Crucible
       query_table: [[:query, :select]],
       query_count: [[:query, nil]],
       query_groups: [[:query, nil]],
+      query_summary: [[:query, nil]],
       record_create: [[:definitions, :create]],
       record_inspector: [[:record, :edit_record]],
       record_properties: [[:record, :edit_properties]],

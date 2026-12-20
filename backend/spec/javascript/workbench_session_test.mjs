@@ -360,6 +360,14 @@ test("meta choices are revision-local, scoped, and preserve unsupported draft li
     const list = view.metaLiteralInput({token: "target", format: "literal", provider: "types"}, "[:integer]", [],
       {kind: "list", items: [{kind: "literal", value: ":integer"}]})
     assert.equal(list.value, "[:integer]")
+    view.metaEditor.choices.global.expression_operators = [":sum", ":related", ":field"]
+    const literal = value => ({kind: "literal", value})
+    const expression = view.metaLiteralInput({token: "expression", format: "expression", provider: "expression_operators", required: true},
+      "[:sum, [:related, :inputs, [:field, :unit_value]]]", [],
+      {kind: "list", items: [literal(":sum"), {kind: "list", items: [literal(":related"), literal(":inputs"),
+        {kind: "list", items: [literal(":field"), literal(":unit_value")]}]}]})
+    assert.equal(expression.value, "[:sum, [:related, :inputs, [:field, :unit_value]]]")
+
   } finally {
     globalThis.document = previousDocument
     globalThis.Option = previousOption
@@ -518,4 +526,22 @@ test("Carbn query-only invalidation renders the custom surface without rebuildin
   view.renderInspector = () => called.push("inspector")
   view.render("selection")
   assert.deepEqual(called, ["surface"])
+})
+
+test("query aggregate widgets render the authoritative totals and grouped values", () => {
+  const {view} = setup()
+  const element = (tag, text) => ({tag, text, children: [], append(...children) {this.children.push(...children)}})
+  view.widget = kind => element(kind)
+  view.tablePart = (tag, text) => element(tag, text)
+  const result = {group_by: "category", aggregates: [{label: "Net"}, {label: "Known"}], totals: [null, 0],
+    groups: [{value: "ore", count: 2, values: [null, 0]}]}
+  const summary = element("div"), grouped = element("div")
+  view.renderQuerySummary(summary, result)
+  view.renderQueryGroups(grouped, result)
+  assert.deepEqual(summary.children[0].children[0].children.map(row => row.children.map(cell => cell.text)),
+    [["Net", "Not supplied"], ["Known", "0"]])
+  assert.deepEqual(grouped.children[0].children[0].children[0].children.map(cell => cell.text),
+    ["category", "Count", "Net", "Known"])
+  assert.deepEqual(grouped.children[0].children[1].children[0].children.map(cell => cell.text),
+    ["ore", "2", "Not supplied", "0"])
 })

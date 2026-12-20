@@ -26,7 +26,7 @@ module Crucible
       affordances: {register: nil},
       workbench: {view: :view},
       view: WorkbenchViewBuilder::PANEL_KINDS.to_h { |kind| [kind, nil] }.merge(synchronize_selection: nil, surface: :surface, query: :query),
-      query: {where: nil, where_metric: nil, audit: nil, column: nil, metric: nil, order_by: nil, group_by: nil},
+      query: {where: nil, where_metric: nil, audit: nil, column: nil, metric: nil, order_by: nil, group_by: nil, calculate: nil, aggregate: nil},
       surface: {layout: :layout},
       layout: {layout: :layout, component: nil}
     })
