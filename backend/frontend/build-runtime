@@ -30,5 +30,13 @@ gem "ruby_wasm", "= $bridge_version"
 gem "js", "= $bridge_version"
 gem "prism", "= $prism_version", force_ruby_platform: true
 GEMS
+# The static VM links Ruby's internal Prism and the separately pinned
+# parser gem into one binary. Give the gem its own C symbol prefix in
+# a private bundle so neither the host gems nor Ruby's parser are edited.
+export BUNDLE_PATH="$work/gems"
 bundle install
+prism="$(bundle show prism)"
+[[ "$prism" == "$work/gems/"* ]]
+find "$prism/src" "$prism/include" "$prism/ext" -type f \( -name '*.c' -o -name '*.h' \) \
+  -exec sed -i 's/\bpm_/crucible_pm_/g' {} +
 bundle exec rbwasm build --ruby-version "$work/ruby-source" --target wasm32-unknown-wasip1 --build-profile full -o "$output"
