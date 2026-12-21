@@ -94,7 +94,7 @@ Project data declares entries independently of their use:
     end
 
 Definitions can reference any number of independent catalogs. The
-Classifications tab derives entry forms from the catalog's metadata and
+Classifications tab derives a searchable, sortable table and a single selected-entry editor from the catalog's metadata and
 record editors provide scoped dropdowns. Required references must exist;
 optional references can be absent. Renaming an entry rewrites project data
 references in one source transaction; deleting a referenced entry is rejected.
@@ -250,7 +250,7 @@ remain available for navigation and recovery.
 
 Layout identities and component identities are unique within a surface.
 Sibling order is the order of the declarations. Layout bindings are
-`stack`, `columns` and `detail`; visibility is `always`, `selected`,
+`stack`, `columns`, `detail` and `tabs`. A tabs layout mounts only its active visible child and uses the child display labels (or identities) as navigation; tabs can be nested and selection survives projection updates. Visibility is `always`, `selected`,
 `current` (the projection matches the draft) or `stale`. Each component may
 supply a display label. Record widgets optionally filter to a declared
 definition. Catalog definitions are managed through the classification catalog editor.

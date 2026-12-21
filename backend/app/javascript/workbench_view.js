@@ -87,6 +87,7 @@ export class WorkbenchView {
     this.metaEditor = null
     this.metaPath = []
     this.surfaceStates = new Map()
+    this.catalogState = {}
   }
 
   widget(name, text, cls) {
@@ -163,7 +164,7 @@ export class WorkbenchView {
       if (!this.disposed) this.setBusy(false)
     }
   }
-  reset() { return this.request(this.urls.initial, undefined, () => { this.selected = null; this.viewSelections.clear(); this.panelSelections.clear(); this.surfaceStates.clear() }) }
+  reset() { return this.request(this.urls.initial, undefined, () => { this.selected = null; this.viewSelections.clear(); this.panelSelections.clear(); this.surfaceStates.clear(); this.catalogState = {} }) }
   apply() {
     if (!this.data) return
     return this.request(this.urls.preview, { source: this.targets.source.value, meta_source: this.targets.metaSource.value, seeds: this.pendingSeeds ?? this.data.seeds, expected_revision_id: this.data.revision_id })
@@ -603,6 +604,7 @@ export class WorkbenchView {
     const invoke = values => environment.commands[component.command]?.(data, values)
     switch (component.widget) {
       case "layout": {
+        if (component.binding === "tabs") { this.renderEditorTabs(container, component, environment); break }
         const group = html("div", undefined, component.binding === "detail" ? "cw-meta-detail" : component.binding === "columns" ? "cw-editor-columns" : "cw-editor-stack")
         if (component.display) group.append(html("h3", component.display))
         for (const child of component.children) this.renderEditorComposition(group, child, environment)
@@ -633,6 +635,29 @@ export class WorkbenchView {
       default:
         environment.renderers?.[component.widget]?.(container, component, data, invoke)
     }
+  }
+  renderEditorTabs(container, component, environment) {
+    const children = component.children.filter(child => environment.visibility[child.visible] === true)
+    if (!children.length) return
+    const state = this.surfaceState(component)
+    if (!children.some(child => child.id === state.activeTab)) state.activeTab = children[0].id
+    const group = html("section", undefined, "cw-editor-tabs")
+    const nav = html("div", undefined, "cw-editor-tab-nav")
+    nav.setAttribute("role", "group")
+    nav.setAttribute("aria-label", component.display || title(component.id))
+    const panel = html("div", undefined, "cw-editor-tab-panel")
+    group.append(nav, panel); container.append(group)
+    const activate = () => {
+      panel.replaceChildren()
+      const selected = children.find(child => child.id === state.activeTab)
+      controls.forEach(([child, button]) => button.setAttribute("aria-pressed", String(child.id === state.activeTab)))
+      this.renderEditorComposition(panel, selected.widget === "layout" ? {...selected, display: undefined} : selected, environment)
+    }
+    const controls = children.map(child => {
+      const button = this.button(child.display || title(child.id), () => {state.activeTab = child.id; activate()}, "cw-button")
+      nav.append(button); return [child, button]
+    })
+    activate()
   }
   renderEditorTree(container, component, data, choose) {
     const tree = html("div", undefined, "cw-meta-tree")
@@ -747,7 +772,10 @@ export class WorkbenchView {
         }),
         audit_panel: (container, component) => card(container, component, el => this.renderAudit(el)),
         starting_resources: (container, component) => card(container, component, el => this.renderSeeds(el)),
-        catalog_editor: (container, component) => card(container, component, el => this.renderCategories(el))
+        catalog_editor: (container, component, catalogs) => card(container, component, el => {
+          const state = this.surfaceState(component)
+          this.renderCategories(el, state.catalogState ??= {}, catalogs)
+        })
       }
     }
   }
@@ -1003,52 +1031,189 @@ export class WorkbenchView {
   isCatalog(definition) {
     return (this.projection.catalogs || []).some(catalog => catalog.definition === definition)
   }
-  renderCategories(el = this.targets.categories) {
+  renderCategories(el = this.targets.categories, state = this.catalogState, catalogs = this.projection.catalogs || []) {
     if (!el) return
-    const catalogs = this.projection.catalogs || []
     el.replaceChildren()
+    el.classList.add("cw-catalog-shell")
     if (!catalogs.length) { el.append(html("p", "No classification catalogs declared in the Meta-DSL.", "cw-muted")); return }
-    for (const catalog of catalogs) {
-      const section = html("section", undefined, "cw-category-row")
-      section.append(html("h2", title(catalog.definition)))
-      const formFor = entry => {
-        const form = html("form", undefined, "cw-create-form")
-        const id = entry ? null : this.valueInput({base: "symbol", required: true}, "", "Catalog identity")
-        if (id) form.append(this.widget("label", "Identity"), id)
-        const fields = catalog.properties.map(property => {
-          const input = this.valueInput(property, entry?.fields?.[property.name], title(property.name))
-          form.append(this.widget("label", title(property.name)), input)
-          return [property, input]
+
+    // Only one catalog and one entry editor are mounted. The compiled schema
+    // supplies the columns and typed fields; this state is navigation, not data.
+    state.catalog = catalogs.some(catalog => catalog.definition === state.catalog) ? state.catalog : catalogs[0].definition
+    state.catalogs ??= new Map()
+    const nav = html("div", undefined, "cw-catalog-nav")
+    nav.setAttribute("role", "group"); nav.setAttribute("aria-label", "Classification catalogs")
+    const workspace = html("div", undefined, "cw-catalog-workspace")
+    el.append(nav, workspace)
+    const renderCurrent = () => {
+      const catalog = catalogs.find(candidate => candidate.definition === state.catalog)
+      const local = state.catalogs.get(catalog.definition) || {filter: "", selected: null, mode: "browse", sort: "display", descending: false}
+      state.catalogs.set(catalog.definition, local)
+      // Reconcile a deleted entry or changed schema with the new projection.
+      if (local.selected && !catalog.entries.some(entry => entry.id === local.selected)) {
+        local.selected = null; local.mode = "browse"; local.draft = null
+      }
+      if (local.mode === "browse" && !local.selected) local.selected = catalog.entries[0]?.id ?? null
+      const mayLeave = () => !local.draft?.dirty || window.confirm("Discard unsaved changes to this entry?")
+      const properties = catalog.properties.filter(property => property.name !== "display")
+      if (!["display", "count", ...properties.map(property => property.name)].includes(local.sort)) local.sort = "display"
+      workspace.replaceChildren()
+      const browser = html("section", undefined, "cw-catalog-browser")
+      const editor = html("section", undefined, "cw-catalog-detail")
+      const toolbar = html("div", undefined, "cw-catalog-toolbar")
+      const search = this.widget("input")
+      search.type = "search"; search.placeholder = "Search " + title(catalog.definition); search.value = local.filter
+      search.setAttribute("aria-label", "Search " + title(catalog.definition))
+      const summary = html("span", undefined, "cw-muted")
+      summary.setAttribute("aria-live", "polite")
+      const add = this.button("New entry", () => {
+        if (!mayLeave()) return
+        local.mode = "create"; local.selected = null; local.draft = null
+        renderTable(); renderDetail(); editor.querySelector("input")?.focus()
+      }, "cw-button cw-primary")
+      toolbar.append(search, summary, add)
+      const tableBox = html("div", undefined, "cw-table-scroll cw-catalog-table")
+      browser.append(toolbar, tableBox); workspace.append(browser, editor)
+
+      const renderTable = (focusId = null) => {
+        const query = local.filter.trim().toLowerCase()
+        const rows = catalog.entries.filter(entry => [entry.id, entry.display, ...properties.map(property => entry.fields[property.name])]
+          .some(value => String(value ?? "").toLowerCase().includes(query)))
+        const value = entry => local.sort === "display" ? entry.display : local.sort === "count" ? entry.count : entry.fields[local.sort]
+        rows.sort((a, b) => {
+          const x = value(a), y = value(b)
+          if (x == null || y == null) return (x == null ? 1 : 0) - (y == null ? 1 : 0) || a.id.localeCompare(b.id)
+          const order = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, {numeric: true})
+          return (local.descending ? -order : order) || a.id.localeCompare(b.id)
         })
-        const submit = this.widget("primary", entry ? "Save entry" : "Create entry"); submit.type = "submit"
-        form.append(submit)
+        summary.textContent = rows.length + " / " + catalog.entries.length + " entries"
+        tableBox.replaceChildren()
+        const table = this.widget("table"), head = this.tablePart("thead"), headers = this.tablePart("tr"), body = this.tablePart("tbody")
+        for (const [field, label] of [["display", "Entry"], ...properties.map(property => [property.name, title(property.name)]), ["count", "References"]]) {
+          const th = this.tablePart("th")
+          th.setAttribute("aria-sort", local.sort === field ? (local.descending ? "descending" : "ascending") : "none")
+          th.append(this.button(label + (local.sort === field ? (local.descending ? " ↓" : " ↑") : ""), () => {
+            local.descending = local.sort === field ? !local.descending : false
+            local.sort = field; renderTable()
+          }))
+          headers.append(th)
+        }
+        head.append(headers); table.append(head, body)
+        let focus
+        for (const entry of rows) {
+          const row = this.tablePart("tr")
+          const selected = local.mode !== "create" && entry.id === local.selected
+          if (selected) row.classList.add("cw-selected-row")
+          const cell = this.tablePart("td")
+          const choose = this.button(entry.display, () => {
+            if ((local.selected === entry.id && local.mode === "browse") || !mayLeave()) return
+            local.selected = entry.id; local.mode = "browse"; local.draft = null
+            renderTable(entry.id); renderDetail()
+          })
+          choose.setAttribute("aria-pressed", String(selected))
+          cell.append(choose, html("span", entry.id, "cw-catalog-id")); row.append(cell)
+          for (const property of properties) row.append(this.tablePart("td", this.queryValue(entry.fields[property.name])))
+          row.append(this.tablePart("td", String(entry.count))); body.append(row)
+          if (focusId === entry.id) focus = choose
+        }
+        tableBox.append(table)
+        if (!rows.length) tableBox.append(html("p", query ? "No matching entries." : "No entries yet.", "cw-catalog-empty cw-muted"))
+        focus?.focus()
+      }
+      const renderDetail = () => {
+        editor.replaceChildren()
+        const entry = catalog.entries.find(candidate => candidate.id === local.selected)
+        const creating = local.mode === "create", renaming = local.mode === "rename"
+        if (!entry && !creating) {
+          editor.append(html("h3", "Entry details"), html("p", "Select an entry or create one.", "cw-muted")); return
+        }
+        const signature = key([catalog.definition, catalog.properties, entry?.id, entry?.fields, local.mode])
+        if (local.draft?.signature !== signature) {
+          local.draft = {signature, id: entry?.id ?? "", manualId: false, fields: Object.fromEntries(
+            catalog.properties.map(property => [property.name, String(entry?.fields?.[property.name] ?? "")]))}
+        }
+        const draft = local.draft
+        const heading = html("h3", creating ? "New " + title(catalog.definition) : renaming ? "Rename identity" : entry.display)
+        editor.append(heading)
+        if (entry) editor.append(html("p", entry.id + " · " + entry.count + " classification references", "cw-muted"))
+        const form = html("form", undefined, "cw-catalog-form")
+        const feedback = html("p", undefined, "cw-muted cw-catalog-feedback")
+        feedback.setAttribute("aria-live", "polite")
+        const field = (label, input) => {
+          const wrapper = this.widget("label", undefined, "cw-catalog-field")
+          wrapper.append(html("span", label), input); form.append(wrapper)
+        }
+        let idInput
+        const identityField = () => {
+          idInput = this.valueInput({base: "symbol", required: true}, draft.id, "Catalog identity")
+          field("Identity", idInput)
+          idInput.addEventListener("input", () => {draft.id = idInput.value; draft.manualId = true; draft.dirty = true; feedback.textContent = ""})
+        }
+        if (renaming) identityField()
+        else {
+          for (const property of catalog.properties) {
+            const label = property.name === "display" ? "Display name" : title(property.name)
+            const input = this.valueInput(property, draft.fields[property.name], label)
+            field(label + (property.required ? "" : " (optional)"), input)
+            input.addEventListener("input", () => {
+              draft.fields[property.name] = input.value; draft.dirty = true; feedback.textContent = ""
+              if (creating && property.name === "display" && !draft.manualId) {
+                draft.id = input.value.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").replace(/^[0-9]/, digit => "_" + digit).slice(0, 64)
+                idInput.value = draft.id
+              }
+            })
+            if (creating && property.name === "display") identityField()
+          }
+        }
+        const actions = html("div", undefined, "cw-catalog-actions")
+        const save = this.widget("primary", creating ? "Create entry" : renaming ? "Rename" : "Save changes")
+        save.type = "submit"
+        const cancel = this.button("Cancel", () => {
+          local.mode = "browse"; local.draft = null; local.selected = entry?.id ?? catalog.entries[0]?.id ?? null
+          renderTable(); renderDetail()
+        }, "cw-button")
+        cancel.type = "button"; actions.append(save, cancel)
+        form.append(feedback, actions)
         form.addEventListener("submit", event => {
           event.preventDefault()
-          const values = Object.fromEntries(fields.filter(([property, input]) => property.required || input.value !== "").map(([property, input]) => [property.name, input.value]))
-          this.edit({kind: "catalog", action: "define", catalog: catalog.definition, value: entry?.id || id.value, fields: values})
+          const id = creating || renaming ? draft.id : entry.id
+          if ((creating || renaming) && catalog.entries.some(candidate => candidate.id === id && (creating || candidate.id !== entry.id))) {
+            feedback.textContent = "That identity is already in use in this catalog."; return
+          }
+          const operation = renaming
+            ? {kind: "catalog", action: "rename", catalog: catalog.definition, value: entry.id, new_value: id}
+            : {kind: "catalog", action: "define", catalog: catalog.definition, value: id,
+              fields: Object.fromEntries(catalog.properties.filter(property => property.required || draft.fields[property.name] !== "")
+                .map(property => [property.name, draft.fields[property.name]]))}
+          this.edit(operation, () => {
+            local.mode = "browse"; local.selected = id; local.draft = null; local.filter = ""
+          })
         })
-        return form
+        editor.append(form)
+        if (entry && !renaming) {
+          const management = html("div", undefined, "cw-catalog-management")
+          management.append(this.button("Rename identity", () => {if (mayLeave()) {local.mode = "rename"; local.draft = null; renderDetail()}}, "cw-button"))
+          if (entry.count === 0) management.append(this.button("Delete entry", () => {
+            if (mayLeave() && window.confirm("Delete unused entry " + entry.id + "?")) this.edit({kind: "catalog", action: "delete", catalog: catalog.definition, value: entry.id}, () => {
+              local.selected = null; local.draft = null; local.mode = "browse"
+            })
+          }, "cw-button cw-danger"))
+          editor.append(management)
+        }
       }
-      section.append(formFor(null))
-      for (const entry of catalog.entries) {
-        const row = html("section", undefined, "cw-category-row")
-        row.append(html("h3", entry.display), html("p", entry.id + " · " + entry.count + " classification references", "cw-muted"), formFor(entry))
-        const renameForm = html("form", undefined, "cw-inline-form")
-        const newId = this.valueInput({base: "symbol", required: true}, entry.id, "Rename identity")
-        const rename = this.widget("button", "Rename identity"); rename.type = "submit"
-        renameForm.append(newId, rename)
-        renameForm.addEventListener("submit", event => {
-          event.preventDefault()
-          this.edit({kind: "catalog", action: "rename", catalog: catalog.definition, value: entry.id, new_value: newId.value})
-        })
-        row.append(renameForm)
-        if (entry.count === 0) row.append(this.button("Delete entry", () => {
-          if (window.confirm("Delete unused entry " + entry.id + "?")) this.edit({kind: "catalog", action: "delete", catalog: catalog.definition, value: entry.id})
-        }, "cw-button cw-danger"))
-        section.append(row)
-      }
-      el.append(section)
+      search.addEventListener("input", () => {local.filter = search.value; renderTable()})
+      renderTable(); renderDetail()
     }
+    const buttons = catalogs.map(catalog => {
+      const button = this.button(title(catalog.definition) + " (" + catalog.entries.length + ")", () => {
+        state.catalog = catalog.definition
+        buttons.forEach(([definition, control]) => control.setAttribute("aria-pressed", String(definition === state.catalog)))
+        renderCurrent()
+      }, "cw-button")
+      button.setAttribute("aria-pressed", String(catalog.definition === state.catalog))
+      nav.append(button); return [catalog.definition, button]
+    })
+    renderCurrent()
   }
   renderCreate(el = this.targets.create, definitions = this.projection.definitions || [], state = this) {
     if (!definitions.length) { el.replaceChildren(html("p", "No authorable definitions.", "cw-muted")); return }

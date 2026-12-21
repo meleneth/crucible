@@ -390,36 +390,44 @@ module Crucible
               order_by :net_value, direction: :desc
             end
             surface do
-              layout :workspace do
-                layout :catalogs, binding: :columns do
+              layout :workspace, binding: :tabs do
+                layout :catalogs, binding: :columns, display: "Browse records" do
                   component :materials, widget: :record_list, binding: :query, command: :select, query: :material_catalog, display: "Materials"
                   component :actions, widget: :record_list, binding: :records, command: :select, definition: :action, display: "Production actions"
                 end
-                layout :editing, binding: :columns do
+                layout :editing, binding: :tabs, display: "Edit records" do
                   component :new_material, widget: :record_create, binding: :definitions, command: :create, definition: :item, display: "New material"
                   component :properties, widget: :record_properties, binding: :record, command: :edit_properties, display: "Selected properties"
                   component :relationships, widget: :record_relationships, binding: :record, command: :edit_relationships, display: "Selected relationships"
+                  component :progression, widget: :record_progression, binding: :record, display: "Acquisition"
                 end
-                component :progression, widget: :record_progression, binding: :record, display: "Acquisition"
-                layout :derived_checks, binding: :columns do
-                  component :missing_sources_count, widget: :query_count, binding: :query, query: :missing_sources, display: "Missing sources"
-                  component :blocked_actions_count, widget: :query_count, binding: :query, query: :blocked_actions, display: "Blocked actions"
+                layout :classification_tools, binding: :tabs, display: "Classifications" do
+                  component :classification_catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
+                  component :family_coverage, widget: :classification_matrix, binding: :query, query: :family_coverage, display: "Material and item-form coverage"
                   component :material_groups, widget: :query_groups, binding: :query, query: :material_catalog, display: "Materials by category"
                 end
-                component :missing_source_rows, widget: :query_table, binding: :query, command: :select, query: :missing_sources, display: "Missing source priorities"
-                component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
-                component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
-                component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
-                component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
-                component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
-                component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
-                component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
-                component :classification_catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
-                component :family_coverage, widget: :classification_matrix, binding: :query, query: :family_coverage, display: "Material and item-form coverage"
-                component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
-                layout :checks, binding: :columns do
+                layout :diagnostics, binding: :tabs, display: "Diagnostics" do
+                  layout :derived_checks, binding: :columns, display: "Overview" do
+                    component :missing_sources_count, widget: :query_count, binding: :query, query: :missing_sources, display: "Missing sources"
+                    component :blocked_actions_count, widget: :query_count, binding: :query, query: :blocked_actions, display: "Blocked actions"
+                  end
+                  component :missing_source_rows, widget: :query_table, binding: :query, command: :select, query: :missing_sources, display: "Missing source priorities"
+                  component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
                   component :coverage, widget: :coverage_matrix, binding: :coverage, command: :select, display: "Material coverage"
                   component :blockers, widget: :audit_panel, binding: :audit, display: "Progression audit"
+                end
+                layout :economics, binding: :tabs, display: "Economics" do
+                  component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
+                  component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
+                end
+                layout :balance, binding: :tabs, display: "Balance" do
+                  component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
+                  component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
+                end
+                layout :production, binding: :tabs, display: "Production" do
+                  component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
+                  component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
+                  component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
                 end
               end
             end
@@ -626,36 +634,44 @@ module Crucible
             order_by :net_value, direction: :desc
           end
           surface do
-            layout :workspace do
-              layout :catalogs, binding: :columns do
+            layout :workspace, binding: :tabs do
+              layout :catalogs, binding: :columns, display: "Browse records" do
                 component :materials, widget: :record_list, binding: :query, command: :select, query: :material_catalog, display: "Materials"
                 component :actions, widget: :record_list, binding: :records, command: :select, definition: :action, display: "Production actions"
               end
-              layout :editing, binding: :columns do
+              layout :editing, binding: :tabs, display: "Edit records" do
                 component :new_material, widget: :record_create, binding: :definitions, command: :create, definition: :item, display: "New material"
                 component :properties, widget: :record_properties, binding: :record, command: :edit_properties, display: "Selected properties"
                 component :relationships, widget: :record_relationships, binding: :record, command: :edit_relationships, display: "Selected relationships"
+                component :progression, widget: :record_progression, binding: :record, display: "Acquisition"
               end
-              component :progression, widget: :record_progression, binding: :record, display: "Acquisition"
-              layout :derived_checks, binding: :columns do
-                component :missing_sources_count, widget: :query_count, binding: :query, query: :missing_sources, display: "Missing sources"
-                component :blocked_actions_count, widget: :query_count, binding: :query, query: :blocked_actions, display: "Blocked actions"
+              layout :classification_tools, binding: :tabs, display: "Classifications" do
+                component :classification_catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
+                component :family_coverage, widget: :classification_matrix, binding: :query, query: :family_coverage, display: "Material and item-form coverage"
                 component :material_groups, widget: :query_groups, binding: :query, query: :material_catalog, display: "Materials by category"
               end
-              component :missing_source_rows, widget: :query_table, binding: :query, command: :select, query: :missing_sources, display: "Missing source priorities"
-              component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
-              component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
-              component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
-              component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
-              component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
-              component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
-              component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
-              component :classification_catalogs, widget: :catalog_editor, binding: :catalogs, command: :edit_catalogs, display: "Classification catalogs"
-              component :family_coverage, widget: :classification_matrix, binding: :query, query: :family_coverage, display: "Material and item-form coverage"
-              component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
-              layout :checks, binding: :columns do
+              layout :diagnostics, binding: :tabs, display: "Diagnostics" do
+                layout :derived_checks, binding: :columns, display: "Overview" do
+                  component :missing_sources_count, widget: :query_count, binding: :query, query: :missing_sources, display: "Missing sources"
+                  component :blocked_actions_count, widget: :query_count, binding: :query, query: :blocked_actions, display: "Blocked actions"
+                end
+                component :missing_source_rows, widget: :query_table, binding: :query, command: :select, query: :missing_sources, display: "Missing source priorities"
+                component :blocked_action_rows, widget: :query_table, binding: :query, command: :select, query: :blocked_actions, display: "Blocked production actions"
                 component :coverage, widget: :coverage_matrix, binding: :coverage, command: :select, display: "Material coverage"
                 component :blockers, widget: :audit_panel, binding: :audit, display: "Progression audit"
+              end
+              layout :economics, binding: :tabs, display: "Economics" do
+                component :recipe_economics, widget: :query_table, binding: :query, command: :select, query: :recipe_economics, display: "Recipe economics"
+                component :economics_summary, widget: :query_summary, binding: :query, query: :recipe_economics, display: "Economics coverage"
+              end
+              layout :balance, binding: :tabs, display: "Balance" do
+                component :balance_comparison, widget: :query_compare, binding: :query, query: :production_balance, display: "Balance scenarios"
+                component :balance_sensitivity, widget: :query_sweep, binding: :query, query: :production_balance, display: "Balance sensitivity"
+              end
+              layout :production, binding: :tabs, display: "Production" do
+                component :iron_plan, widget: :production_plan, binding: :plan, plan: :iron_batch, display: "Iron production plan"
+                component :iron_pacing, widget: :production_pacing, binding: :plan, plan: :iron_batch, display: "Production pacing"
+                component :network, widget: :dependency_graph, binding: :graph, command: :select, display: "Production graph"
               end
             end
           end

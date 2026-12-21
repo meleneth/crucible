@@ -658,3 +658,100 @@ test("classification matrix displays authoritative coverage distinctions", () =>
     assert.match(parent.children[1].textContent, /1 incompletely classified/)
   } finally {globalThis.document = previousDocument}
 })
+
+function interactiveElement(tag, text) {
+  return {tag, textContent: text, children: [], attributes: {}, listeners: {}, dataset: {}, value: "",
+    append(...children) {this.children.push(...children)},
+    replaceChildren(...children) {this.children = children},
+    setAttribute(name, value) {this.attributes[name] = value},
+    addEventListener(name, listener) {this.listeners[name] = listener},
+    classList: {add() {}}, focus() {},
+    querySelector(selector) {return descendants(this).find(node => node.tag === selector)}
+  }
+}
+function descendants(node) {
+  return [node, ...node.children.flatMap(descendants)]
+}
+function interactiveView(view) {
+  view.widget = (kind, text) => interactiveElement(["link", "primary", "button", "danger"].includes(kind) ? "button" : kind, text)
+  view.tablePart = interactiveElement
+  return node => descendants(node)
+}
+test("catalog editor mounts just one schema-derived form, supports navigation, filtering, and edits", () => {
+  const {view} = setup()
+  const previousDocument = globalThis.document
+  const previousWindow = globalThis.window
+  globalThis.document = {createElement: interactiveElement}
+  globalThis.window = {confirm: () => true}
+  const all = interactiveView(view), parent = interactiveElement("div"), state = {}
+  const catalog = {definition: "metal", properties: [{name: "display", base: "string", required: true}, {name: "rank", base: "integer", minimum: 1, required: true}],
+    entries: [{id: "iron", display: "Iron", count: 2, fields: {display: "Iron", rank: 2}}, {id: "copper", display: "Copper", count: 0, fields: {display: "Copper", rank: 1}}]}
+  const habitat = {definition: "habitat", properties: [{name: "display", base: "string", required: true}],
+    entries: [{id: "lake", display: "Lake", count: 1, fields: {display: "Lake"}}]}
+  const calls = []
+  view.edit = (operation, after) => {calls.push(operation); after?.()}
+  const button = text => all(parent).find(n => n.tag === "button" && n.textContent === text)
+  const input = label => all(parent).find(n => n.attributes["aria-label"] === label)
+  const enter = (node, value) => {node.value = value; node.listeners.input()}
+  const submit = () => all(parent).find(n => n.tag === "form").listeners.submit({preventDefault() {}})
+  try {
+    view.renderCategories(parent, state, [catalog, habitat])
+    assert.equal(all(parent).filter(n => n.tag === "form").length, 1)
+    assert.equal(input("rank").type, "number")
+    enter(input("rank"), "3")
+    submit()
+    assert.deepEqual(calls.pop(), {kind: "catalog", action: "define", catalog: "metal", value: "iron", fields: {display: "Iron", rank: "3"}})
+    button("habitat (1)").listeners.click()
+    assert.equal(input("rank"), undefined)
+    assert.equal(input("Display name").value, "Lake")
+    button("metal (2)").listeners.click()
+    assert.equal(input("Display name").value, "Iron")
+    enter(input("Search metal"), "copp")
+    assert.ok(button("Copper"))
+    assert.equal(button("Iron"), undefined)
+    button("Copper").listeners.click()
+    assert.equal(input("Display name").value, "Copper")
+    button("New entry").listeners.click()
+    enter(input("Display name"), "Cold Iron")
+    assert.equal(input("Catalog identity").value, "cold_iron")
+    enter(input("rank"), "5")
+    enter(input("Catalog identity"), "iron")
+    submit()
+    assert.equal(calls.length, 0, "duplicate create must not overwrite an existing entry")
+    enter(input("Catalog identity"), "cold_iron")
+    submit()
+    assert.deepEqual(calls.pop(), {kind: "catalog", action: "define", catalog: "metal", value: "cold_iron", fields: {display: "Cold Iron", rank: "5"}})
+    view.renderCategories(parent, state, [catalog, habitat])
+    button("Copper").listeners.click()
+    button("Rename identity").listeners.click()
+    enter(input("Catalog identity"), "bronze")
+    submit()
+    assert.deepEqual(calls.pop(), {kind: "catalog", action: "rename", catalog: "metal", value: "copper", new_value: "bronze"})
+  } finally {globalThis.document = previousDocument; globalThis.window = previousWindow}
+})
+
+test("authored tab layouts mount only the active child and remember nested choices across projections", () => {
+  const {view} = setup()
+  const previousDocument = globalThis.document
+  globalThis.document = {createElement: interactiveElement}
+  const all = interactiveView(view)
+  const message = (id, display, visible = "always") => ({id, widget: "message", binding: "none", visible, display})
+  const nested = {id: "nested", widget: "layout", binding: "tabs", visible: "always", display: "Nested",
+    children: [message("one", "One"), message("two", "Two"), message("hidden", "Hidden", "selected")]}
+  const root = {id: "root", widget: "layout", binding: "tabs", visible: "always", children: [message("first", "First"), nested]}
+  const environment = {visibility: {always: true, selected: false}, bindings: {}, commands: {}}
+  const parent = interactiveElement("div")
+  const click = text => all(parent).find(n => n.tag === "button" && n.textContent === text).listeners.click()
+  const paragraphs = () => all(parent).filter(n => n.tag === "p").map(n => n.textContent)
+  try {
+    view.renderEditorComposition(parent, root, environment)
+    assert.deepEqual(paragraphs(), ["First"])
+    click("Nested"); assert.deepEqual(paragraphs(), ["One"])
+    click("Two"); assert.deepEqual(paragraphs(), ["Two"])
+    assert.ok(!all(parent).some(n => n.textContent === "Hidden"))
+    click("First"); assert.deepEqual(paragraphs(), ["First"])
+    click("Nested"); assert.deepEqual(paragraphs(), ["Two"])
+    parent.replaceChildren(); view.renderEditorComposition(parent, root, environment)
+    assert.deepEqual(paragraphs(), ["Two"])
+  } finally {globalThis.document = previousDocument}
+})

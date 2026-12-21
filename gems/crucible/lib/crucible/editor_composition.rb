@@ -18,7 +18,7 @@ module Crucible
       picker: [[:children, :insert]]
     }.freeze
     PROJECT_PRIMITIVES = {
-      layout: [[:stack, nil], [:detail, nil], [:columns, nil]],
+      layout: [[:stack, nil], [:detail, nil], [:columns, nil], [:tabs, nil]],
       message: [[:none, nil]],
       record_list: [[:records, :select], [:query, :select]],
       query_table: [[:query, :select]],

@@ -48,6 +48,15 @@ RSpec.describe "Authored project design surfaces" do
     expect(snapshot[:panels][:dependency_graph][:data][:nodes]).to include(a_hash_including(id: [:material, :ore]))
   end
 
+  it "compiles a tabbed surface and exposes its authored labels and visibility" do
+    candidate = source.sub("binding: :columns", "binding: :tabs")
+      .sub("layout :details do", 'layout :details, binding: :tabs, display: "Details" do')
+    surface = Crucible::MetaSource.new(candidate).workbench.schema[:views][:design][:surface]
+    expect(surface).to include(binding: :tabs)
+    expect(surface[:children].last).to include(binding: :tabs, display: "Details")
+    expect(Crucible::MetaDocument.new(candidate).snapshot[:choices][:global][:layout_bindings]).to include(":tabs")
+  end
+
   it "rejects incompatible commands, unknown definitions and duplicate identities" do
     [
       source.sub("command: :select", "command: :delete"),
