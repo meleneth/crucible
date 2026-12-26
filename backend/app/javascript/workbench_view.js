@@ -1216,6 +1216,10 @@ export class WorkbenchView {
     renderCurrent()
   }
   renderCreate(el = this.targets.create, definitions = this.projection.definitions || [], state = this) {
+    if (this.projection.native_import) {
+      el.replaceChildren(html("p", "Native import: add or remove declarations in DSL source. Forms edit existing literals only.", "cw-muted"))
+      return
+    }
     if (!definitions.length) { el.replaceChildren(html("p", "No authorable definitions.", "cw-muted")); return }
     if (!definitions.some(definition => definition.name === state.createType)) state.createType = definitions[0].name
     const type = this.widget("select")
@@ -1441,18 +1445,22 @@ export class WorkbenchView {
     if (!data?.record) { el.append(html("p", "Select a node.", "cw-muted")); return }
     const record = data.record, node = this.node(record.id)
     el.append(html("h3", this.label(record.id)), html("p", record.id.join(" / "), "cw-muted"))
-    el.append(this.widget(data.reachable ? "good" : "warning", !data.in_projection ? "Outside graph" : data.reachable ? "Reachable" : "Not reached"))
-    const rename = html("form", undefined, "cw-inline-form")
-    const idInput = this.widget("input"); idInput.value = record.id[1]; idInput.setAttribute("aria-label", "Record identity")
-    const renameButton = this.widget("button", "Rename"); renameButton.type = "submit"
-    rename.append(idInput, renameButton)
-    rename.addEventListener("submit", event => {
-      event.preventDefault()
-      const changed = [record.id[0], idInput.value]
-      this.edit({kind: "rename", id: record.id, value: idInput.value}, () => { this.selected = changed })
-    })
-    el.append(rename)
-    if (node && node.kind !== "process") {
+    const nativeImport = this.projection.native_import
+    if (!nativeImport) el.append(this.widget(data.reachable ? "good" : "warning", !data.in_projection ? "Outside graph" : data.reachable ? "Reachable" : "Not reached"))
+    if (nativeImport) el.append(html("p", "Partial native source projection. Computed Ruby remains in source and is not evaluated.", "cw-muted"))
+    if (!nativeImport) {
+      const rename = html("form", undefined, "cw-inline-form")
+      const idInput = this.widget("input"); idInput.value = record.id[1]; idInput.setAttribute("aria-label", "Record identity")
+      const renameButton = this.widget("button", "Rename"); renameButton.type = "submit"
+      rename.append(idInput, renameButton)
+      rename.addEventListener("submit", event => {
+        event.preventDefault()
+        const changed = [record.id[0], idInput.value]
+        this.edit({kind: "rename", id: record.id, value: idInput.value}, () => { this.selected = changed })
+      })
+      el.append(rename)
+    }
+    if (!nativeImport && node && node.kind !== "process") {
       const seeds = this.pendingSeeds ?? this.data.seeds
       const seeded = seeds.some(id => same(id, record.id))
       el.append(this.button(seeded ? "Remove starting resource" : "Add starting resource", () =>
@@ -1460,7 +1468,7 @@ export class WorkbenchView {
     }
     this.renderRecordProperties(el, data)
     this.renderRecordRelationships(el, data)
-    el.append(this.button("Delete record", () => {
+    if (!nativeImport) el.append(this.button("Delete record", () => {
       if (window.confirm("Delete " + this.label(record.id) + " from the current dataset? Earlier revisions retain it.")) {
         this.edit({kind: "delete", id: record.id})
       }
@@ -1498,7 +1506,13 @@ export class WorkbenchView {
   renderRecordProperties(el, data) {
     const record = data.record
     const definition = (this.projection.definitions || []).find(def => def.name === record.id[0])
-    this.section(el, "Properties", definition?.properties.length || 0)
+    const nativeImport = this.projection.native_import
+    if (nativeImport) {
+      el.append(html("p", "Existing literal values only; expressions, defaults and generated declarations stay in the DSL source.", "cw-muted"))
+      const opaque = nativeImport.opaque_fields.filter(field => same(field.id, record.id))
+      for (const field of opaque) el.append(html("p", title(field.field) + " — computed or unsupported source (line " + field.line + ")", "cw-muted"))
+    }
+    this.section(el, "Properties", nativeImport ? Object.values(data.property_modes || {}).filter(mode => mode.writable).length : definition?.properties.length || 0)
     for (const property of definition?.properties || []) {
       const modes = data.property_modes?.[property.name]
       if (!modes?.writable) continue

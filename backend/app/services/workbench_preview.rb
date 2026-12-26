@@ -345,6 +345,6 @@ class WorkbenchPreview
     end
     {source: document.source, revision: document.revision, meta_source: @contract.source, meta_revision: @contract.revision,
      contract: @contract.schema, meta_editor: Crucible::MetaDocument.new(@contract.source).snapshot, catalogs: catalogs(document), seeds: seeds, snapshot: snapshot, definitions: creation_contract(document),
-     charts: charts, editor_design: editor_design}
+     charts: charts, editor_design: editor_design, native_import: document.native_report}
   end
 end

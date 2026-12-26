@@ -20,12 +20,22 @@ class ProjectWorkspace
     when "custom" then WorkbenchPreview.new(meta_source: Crucible::Labs.custom_meta_source).preview(source: "", seeds: [])
     when "meta_language" then WorkbenchPreview.new(meta_source: Crucible::MetaLanguage::CONTRACT_SOURCE).preview(source: Crucible::MetaLanguage::DESCRIPTION_SOURCE, seeds: [])
     when "fairlanes" then WorkbenchPreview.new(meta_source: Crucible::Labs.fairlanes_meta_source).preview(source: "", seeds: [])
-    else raise Crucible::Invalid, "Choose a starter dataset"
+    else
+      native = Crucible::Labs.native_import(starter)
+      WorkbenchPreview.new(meta_source: native.fetch(:meta_source)).preview(source: native.fetch(:source), seeds: [])
     end
     Project.transaction do
       project = Project.create!(name: name, lab: candidate.fetch(:contract).fetch(:domain).fetch(:name).to_s)
       append!(project, 1, candidate)
       project
+    end
+  end
+
+  # Additive, idempotent import. Existing authored projects remain untouched.
+  def self.seed_native_imports!
+    Crucible::Labs::NATIVE_IMPORTS.each do |starter, spec|
+      next if Project.exists?(lab: starter)
+      create!(name: spec.fetch(:name), starter: starter)
     end
   end
 

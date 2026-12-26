@@ -21,7 +21,7 @@ module Crucible
                    unlocks: nil, operation: nil},
       projection: {processes: nil, focus: nil, roles: nil, peers: :peers},
       peers: {same: nil},
-      grammar: {declaration: :declaration},
+      grammar: {declaration: :declaration, native_record: nil},
       declaration: {field: nil, entry: :entry},
       entry: {target: nil, attribute: nil, keyword: nil},
       affordances: {register: nil},
@@ -63,7 +63,9 @@ module Crucible
     end
 
     def schema
-      Crucible.freeze_tree({domain: domain.schema, grammar: grammar.declarations, workbench: workbench.schema})
+      result = {domain: domain.schema, grammar: grammar.declarations, workbench: workbench.schema}
+      result[:native_records] = grammar.native_records if grammar.native?
+      Crucible.freeze_tree(result)
     end
 
     private

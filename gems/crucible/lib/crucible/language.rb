@@ -126,15 +126,32 @@ module Crucible
   def self.grammar(domain, &block)
     builder = GrammarBuilder.new(domain)
     builder.instance_eval(&block)
-    Grammar.new(domain, builder.data)
+    Grammar.new(domain, builder.data, native_records: builder.native_records)
   end
 
   class GrammarBuilder
-    attr_reader :data
+    attr_reader :data, :native_records
 
     def initialize(domain)
       @domain = domain
       @data = {}
+      @native_records = {}
+    end
+
+    # Opt-in bridge for an existing Ruby-shaped DSL. Only declared scalar
+    # literal slots are writable; surrounding code is never executed.
+    def native_record(type, token: type, form: :keywords, within: nil, receiver: nil, identity: :argument)
+      definition = @domain.definition(type)
+      unless %i[keywords block].include?(form) && %i[argument parent ordinal singleton].include?(identity) &&
+             [type, token, within].compact.all? { |name| name.is_a?(Symbol) } &&
+             (receiver.nil? || (within && receiver.is_a?(String))) &&
+             (identity != :parent || within) &&
+             definition[:relationships].empty? && !definition[:catalog] &&
+             definition[:properties].values.none? { |p| p[:catalog] }
+        raise Invalid, "Invalid native record mapping"
+      end
+      raise Invalid, "Duplicate native record mapping #{type}" if native_records.key?(type)
+      native_records[type] = {token: token, form: form, within: within, receiver: receiver, identity: identity}
     end
 
     def declaration(type, &block)
@@ -213,13 +230,19 @@ module Crucible
   end
 
   class Grammar
-    attr_reader :domain, :declarations
+    attr_reader :domain, :declarations, :native_records
 
-    def initialize(domain, declarations)
+    def initialize(domain, declarations, native_records: {})
+      if !native_records.empty? && !declarations.empty?
+        raise Invalid, "Native and canonical source grammars cannot be mixed"
+      end
       @domain = domain
       @declarations = Crucible.freeze_tree(declarations)
+      @native_records = Crucible.freeze_tree(native_records)
       freeze
     end
+
+    def native? = !native_records.empty?
 
     def resolve(type, token)
       declarations.fetch(type, {}).fetch(token, nil)

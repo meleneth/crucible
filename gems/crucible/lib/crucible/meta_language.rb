@@ -863,6 +863,64 @@ module Crucible
         required true
         variadic false
       end
+      declaration :grammar_native_record do
+        scope :grammar
+        token :native_record
+      end
+      argument :grammar_native_record_positional_type do
+        declaration :grammar_native_record
+        token :type
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :grammar_native_record_keyword_token do
+        declaration :grammar_native_record
+        token :token
+        placement :keyword
+        format :symbol
+        position 1
+        required false
+        variadic false
+      end
+      argument :grammar_native_record_keyword_form do
+        declaration :grammar_native_record
+        token :form
+        placement :keyword
+        format :symbol
+        position 2
+        required false
+        variadic false
+      end
+      argument :grammar_native_record_keyword_within do
+        declaration :grammar_native_record
+        token :within
+        placement :keyword
+        format :symbol
+        position 3
+        required false
+        variadic false
+      end
+      argument :grammar_native_record_keyword_receiver do
+        declaration :grammar_native_record
+        token :receiver
+        placement :keyword
+        format :literal
+        position 4
+        required false
+        variadic false
+      end
+      argument :grammar_native_record_keyword_identity do
+        declaration :grammar_native_record
+        token :identity
+        placement :keyword
+        format :symbol
+        position 5
+        required false
+        variadic false
+      end
       declaration :declaration_field do
         scope :declaration
         token :field

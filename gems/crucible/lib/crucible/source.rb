@@ -1,12 +1,13 @@
 # frozen_string_literal: true
 require "prism"
 require "digest"
+require_relative "native_projection"
 
 module Crucible
   # Canonical authoring grammar derived from a domain. Never executes source.
   # Existing arbitrary Ruby DSLs need explicit adapters.
   class Source
-    attr_reader :domain, :source, :workspace, :revision, :grammar
+    attr_reader :domain, :source, :workspace, :revision, :grammar, :native_report
 
     def initialize(domain, source, grammar: nil)
       raise Invalid, "Grammar belongs to another domain" if grammar && !grammar.domain.equal?(domain)
@@ -20,6 +21,18 @@ module Crucible
       @field_statements = {}
       parsed = Prism.parse(@source)
       raise Invalid, parsed.errors.map(&:message).join("; ") unless parsed.success?
+      if native?
+        projection = NativeProjection.new(domain, grammar, parsed.value.statements&.body || [], @source,
+          literal: method(:literal))
+        @native_report = projection.report
+        @ranges = Crucible.freeze_tree(projection.ranges)
+        @workspace = Workspace.new(domain, projection.records)
+        @declarations.freeze
+        @identities.freeze
+        @field_statements.freeze
+        freeze
+        return
+      end
       records = {}
       (parsed.value.statements&.body || []).each do |node|
         require_call!(node)
@@ -91,6 +104,8 @@ module Crucible
       freeze
     end
 
+    def native? = !!(grammar&.native?)
+
     # Clients retain this revision alongside projected edge addresses, then
     # submit ordinary Source#edit transactions. Nothing here writes source.
     def dependency_report(name, seeds: [])
@@ -101,6 +116,9 @@ module Crucible
     # Addresses may include array indices and hash keys within existing literals.
     def edit(changes = {}, insert: {}, remove: [], expected_revision: revision)
       raise Invalid, "Stale source revision" unless expected_revision == revision
+      if native? && (!insert.empty? || !remove.empty?)
+        raise Invalid, "Native imports only support existing literal edits"
+      end
       patches = changes.map do |address, value|
         first, last = @ranges.fetch(address) { raise Invalid, "Unknown or unsupported field #{address.inspect}" }
         [first, last, encode(value)]
@@ -127,6 +145,7 @@ module Crucible
       end
       record = workspace.records.fetch(key) { raise Invalid, "Unknown record" }
       return edit({[key, field] => value}, expected_revision: expected_revision) if @ranges.key?([key, field])
+      raise Invalid, "Native imports only support existing literal edits" if native?
       raise Invalid, "Use the collection member editor" if record.key?(field)
       line = declaration_insertion_line(key)
       text = "#{line[:indent]}#{method_name(field)}(#{encode(value)})#{line[:newline]}"
@@ -134,6 +153,7 @@ module Crucible
     end
 
     def unset_field(key, field, expected_revision: revision)
+      raise Invalid, "Native imports only support existing literal edits" if native?
       raise Invalid, "Stale source revision" unless expected_revision == revision
       definition = domain.definition(key.first)
       descriptor = definition[:properties][field] || definition[:relationships][field]
@@ -169,6 +189,7 @@ module Crucible
     end
 
     def field_modes(key, field)
+      return {writable: @ranges.key?([key, field]), removable: false} if native?
       statements = @field_statements.fetch([key, field], [])
       writable = @ranges.key?([key, field])
       if statements.empty?
@@ -331,6 +352,7 @@ module Crucible
     # Rename one authored identity and all typed references to it. Ordinary
     # symbol-valued properties, comments and unrelated types are untouched.
     def rename(key, new_id, expected_revision: revision)
+      raise Invalid, "Native imports cannot safely rename references in opaque Ruby" if native?
       raise Invalid, "Stale source revision" unless expected_revision == revision
       raise Invalid, "Expected symbol identity" unless new_id.is_a?(Symbol)
       first, last = @identities.fetch(key) { raise Invalid, "Unknown declaration" }

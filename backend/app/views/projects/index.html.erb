@@ -44,7 +44,7 @@
         <%= render RetroUI::Rails::LabelComponent.new(text: "Project name", for_id: "project_name") %>
         <%= render RetroUI::Rails::InputComponent.new(name: "project[name]", value: @project_name, html_options: {id: "project_name", required: true, maxlength: 120, placeholder: "My progression lab"}) %>
         <%= render RetroUI::Rails::LabelComponent.new(text: "Starting dataset", for_id: "project_starter") %>
-        <%= render RetroUI::Rails::SelectComponent.new(name: "project[starter]", options: [["Rovlem skill progression", "skills"], ["Rovlem example", "fixture"], ["Empty Rovlem dataset", "empty"], ["Fairlanes design lab", "fairlanes"], ["Custom domain", "custom"], ["Meta-language design", "meta_language"]], selected: @starter || "fixture", html_options: {id: "project_starter"}) %>
+        <%= render RetroUI::Rails::SelectComponent.new(name: "project[starter]", options: [["Rovlem skill progression", "skills"], ["Rovlem example", "fixture"], ["Empty Rovlem dataset", "empty"], ["Fairlanes design lab", "fairlanes"], ["Custom domain", "custom"], ["Meta-language design", "meta_language"]] + Crucible::Labs::NATIVE_IMPORTS.map { |id, spec| [spec.fetch(:name), id] }, selected: @starter || "fixture", html_options: {id: "project_starter"}) %>
         <%= render RetroUI::Rails::ButtonComponent.new(label: "Create project", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", type: "submit"}) %>
       <% end %>
     <% end %>

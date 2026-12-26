@@ -755,3 +755,31 @@ test("authored tab layouts mount only the active child and remember nested choic
     assert.deepEqual(paragraphs(), ["Two"])
   } finally {globalThis.document = previousDocument}
 })
+
+
+test("native imports edit only projected literals and do not offer structural creation", () => {
+  const {view} = setup()
+  const id = ["friendly", "Missile"]
+  view.data = fixture()
+  view.data.native_import = {partial: true, opaque_fields: [{id, field: "damage", line: 14}]}
+  view.data.definitions = [{name: "friendly", properties: [
+    {name: "speed", base: "decimal"}, {name: "damage", base: "decimal"}
+  ]}]
+  const oldDocument = globalThis.document
+  const element = tag => ({tag, children: [], append(...children) {this.children.push(...children)},
+    replaceChildren(...children) {this.children = children}, addEventListener() {}})
+  globalThis.document = {createElement: element}
+  view.widget = kind => element(kind)
+  view.valueInput = (_, value) => ({value})
+  view.section = () => {}
+  try {
+    const properties = element("div")
+    view.renderRecordProperties(properties, {record: {id, fields: {speed: 19}},
+      property_modes: {speed: {writable: true, removable: false}, damage: {writable: false, removable: false}}})
+    assert.equal(properties.children.filter(child => child.tag === "form").length, 1)
+    assert.ok(properties.children.some(child => /computed or unsupported/.test(child.textContent || "")))
+    const create = element("div")
+    view.renderCreate(create)
+    assert.match(create.children[0].textContent, /existing literals only/)
+  } finally {globalThis.document = oldDocument}
+})

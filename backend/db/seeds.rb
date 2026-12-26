@@ -5,3 +5,5 @@
 unless Project.exists?
   ProjectWorkspace.create!(name: "Rovlem skill progression", starter: "skills")
 end
+
+ProjectWorkspace.seed_native_imports!

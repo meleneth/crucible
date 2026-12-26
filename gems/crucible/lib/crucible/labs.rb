@@ -15,6 +15,20 @@ module Crucible
       end
     end
 
+    NATIVE_IMPORTS = Crucible.freeze_tree({
+      "fairlanes_content" => {name: "Fairlanes — Content and balance", commit: "08ec058160401f4510525ca4076eeacef677d332", path: "scripts/fairlanes_content_declarations.rb"},
+      "fairlanes_story" => {name: "Fairlanes — Story", commit: "08ec058160401f4510525ca4076eeacef677d332", path: "scripts/fairlanes_story_declarations.rb"},
+      "vectorburn_level" => {name: "Vectorburn — Level design", commit: "0b6201036e45cd029e8ad2b738c4f879b7ae6399", path: "levels/intro.rb"},
+      "vectorburn_weapons" => {name: "Vectorburn — Weapon balance", commit: "0b6201036e45cd029e8ad2b738c4f879b7ae6399", path: "weapons/special.rb"}
+    })
+
+    def self.native_import(starter)
+      NATIVE_IMPORTS.fetch(starter) { raise Invalid, "Unknown native starter" }
+      base = File.join(__dir__, "imports", starter)
+      {meta_source: File.read("#{base}.meta.rb", encoding: "UTF-8"),
+        source: File.read("#{base}.rb", encoding: "UTF-8")}
+    end
+
     def self.fairlanes
       Crucible.domain(:fairlanes) do
         semantic_type :probability, base: :decimal, minimum: 0, maximum: 1
