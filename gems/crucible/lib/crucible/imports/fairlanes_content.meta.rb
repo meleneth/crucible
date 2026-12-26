@@ -73,10 +73,10 @@ domain :fairlanes_content do
     property :affinity, :symbol, required: false
     property :stat, :symbol, required: false
     property :dimension, :symbol, required: false
-    property :base, :decimal, required: false
-    property :numerator, :decimal, required: false
-    property :denominator, :decimal, required: false
-    property :cap, :decimal, required: false
+    property :base, :integer, required: false
+    property :numerator, :integer, required: false
+    property :denominator, :integer, required: false
+    property :cap, :integer, required: false
   end
   definition :skill_resources do
     property :resource, :symbol, required: false
@@ -90,9 +90,15 @@ domain :fairlanes_content do
     property :duration_seconds, :decimal, required: false
     property :required_proficiency, :decimal, required: false
   end
+  definition :encounter_pool do
+  end
+  definition :tower_pattern do
+  end
+  definition :equipment_profile do
+  end
   projection :design do
     processes :skill, :monster, :recipe, :equipment_tier_policy, :equipment_stat_policy, :skill_scaling, :skill_resources, :skill_study
-    focus :material, :gear, :consumable, :biome, :status
+    focus :material, :gear, :consumable, :biome, :status, :encounter_pool, :tower_pattern, :equipment_profile
   end
 end
 
@@ -110,6 +116,26 @@ grammar do
   native_record :skill_scaling
   native_record :skill_resources
   native_record :skill_study
+  native_record :encounter_pool
+  native_record :tower_pattern
+  native_record :equipment_profile
+  native_field :skill, :tags
+  native_field :monster, :known_skills
+  native_field :monster, :resistances
+  native_field :monster, :affinities
+  native_field :gear, :modifiers
+  native_field :recipe, :inputs
+  native_field :recipe, :output
+  native_field :biome, :overrides
+  native_field :encounter_pool, :lineups
+  native_field :tower_pattern, :monsters
+  native_field :equipment_profile, :weights, view: :weights
+  native_field :equipment_profile, :kinds, view: :weights
+  native_field :equipment_profile, :armor_kinds, view: :weights
+  native_analysis :stat_only_scaling, kind: :capped_linear, records: :skill_scaling,
+    fields: {base: :base, numerator: :numerator, denominator: :denominator, cap: :cap},
+    defaults: {numerator: 0, denominator: 1, cap: 0},
+    unit: "Stat (resource and affinity excluded)", samples: [0, 5, 10, 15, 20, 30, 40, 50, 60, 80, 100]
 end
 
 workbench :fairlanes_content do
@@ -134,6 +160,18 @@ workbench :fairlanes_content do
     end
     surface do
       layout :workspace, binding: :tabs do
+        layout :encounter_pool_editor, binding: :columns, display: "Encounter pool" do
+          component :encounter_pool_list, widget: :record_list, binding: :records, command: :select, definition: :encounter_pool, display: "Encounter pool declarations"
+          component :encounter_pool_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :encounter_pool, display: "Source fields"
+        end
+        layout :tower_pattern_editor, binding: :columns, display: "Tower pattern" do
+          component :tower_pattern_list, widget: :record_list, binding: :records, command: :select, definition: :tower_pattern, display: "Tower pattern declarations"
+          component :tower_pattern_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :tower_pattern, display: "Source fields"
+        end
+        layout :equipment_profile_editor, binding: :columns, display: "Equipment profile" do
+          component :equipment_profile_list, widget: :record_list, binding: :records, command: :select, definition: :equipment_profile, display: "Equipment profile declarations"
+          component :equipment_profile_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :equipment_profile, display: "Source fields"
+        end
         layout :skill_editor, binding: :columns, display: "Skill" do
           component :skill_list, widget: :record_list, binding: :records, command: :select, definition: :skill, display: "Skill declarations"
           component :skill_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :skill, display: "Editable literals"

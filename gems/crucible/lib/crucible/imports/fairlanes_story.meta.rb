@@ -17,8 +17,10 @@ domain :fairlanes_story do
     property :seed, :integer, required: false
     property :clears, :integer, required: false
   end
+  definition :autoplay_route do
+  end
   projection :design do
-    processes :objective, :dialogue, :origin_auto_regression
+    processes :objective, :dialogue, :origin_auto_regression, :autoplay_route
     focus :story_event
   end
 end
@@ -28,6 +30,10 @@ grammar do
   native_record :objective
   native_record :dialogue
   native_record :origin_auto_regression
+  native_record :autoplay_route
+  native_field :dialogue, :nodes, view: :dialogue
+  native_field :autoplay_route, :steps
+  native_field :origin_auto_regression, :expected_decisions
 end
 
 workbench :fairlanes_story do
@@ -35,6 +41,10 @@ workbench :fairlanes_story do
     content_inspector
     surface do
       layout :workspace, binding: :tabs do
+        layout :autoplay_route_editor, binding: :columns, display: "Autoplay route" do
+          component :autoplay_route_list, widget: :record_list, binding: :records, command: :select, definition: :autoplay_route, display: "Autoplay route declarations"
+          component :autoplay_route_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :autoplay_route, display: "Source fields"
+        end
         layout :story_event_editor, binding: :columns, display: "Story event" do
           component :story_event_list, widget: :record_list, binding: :records, command: :select, definition: :story_event, display: "Story event declarations"
           component :story_event_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :story_event, display: "Editable literals"

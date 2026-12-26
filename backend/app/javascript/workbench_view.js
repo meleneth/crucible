@@ -962,6 +962,9 @@ export class WorkbenchView {
       el.append(html("p", "Declare a surface in this view's Meta-DSL to compose a project-specific design tool.", "cw-muted"))
       return
     }
+    for (const analysis of this.projection.native_import?.analyses || []) {
+      if (analysis.kind === "timeline") this.renderNativeTimeline(el, analysis)
+    }
     this.renderEditorComposition(el, this.view.surface, this.projectEditorEnvironment())
   }
   renderMetaSummary() {
@@ -1507,15 +1510,16 @@ export class WorkbenchView {
     const record = data.record
     const definition = (this.projection.definitions || []).find(def => def.name === record.id[0])
     const nativeImport = this.projection.native_import
+    const nativeFields = (nativeImport?.fields || []).filter(field => same(field.id, record.id))
     if (nativeImport) {
-      el.append(html("p", "Existing literal values only; expressions, defaults and generated declarations stay in the DSL source.", "cw-muted"))
+      el.append(html("p", "Source-backed values only; unsupported expressions, defaults and generated declarations stay in the DSL source.", "cw-muted"))
       const opaque = nativeImport.opaque_fields.filter(field => same(field.id, record.id))
       for (const field of opaque) el.append(html("p", title(field.field) + " — computed or unsupported source (line " + field.line + ")", "cw-muted"))
     }
     this.section(el, "Properties", nativeImport ? Object.values(data.property_modes || {}).filter(mode => mode.writable).length : definition?.properties.length || 0)
     for (const property of definition?.properties || []) {
       const modes = data.property_modes?.[property.name]
-      if (!modes?.writable) continue
+      if (!modes?.writable || nativeFields.some(field => field.field === property.name)) continue
       const form = html("form", undefined, "cw-inline-form cw-property-form")
       const input = this.valueInput(property, record.fields[property.name], "Edit " + title(property.name))
       const save = this.widget("button", "Set"); save.type = "submit"
@@ -1527,6 +1531,163 @@ export class WorkbenchView {
       el.append(form)
       if (!property.required && modes?.removable) el.append(this.button("Clear " + title(property.name), () =>
         this.edit({kind: "unset", id: record.id, field: property.name}), "cw-button"))
+    }
+    for (const analysis of nativeImport?.analyses || []) {
+      if (analysis.kind === "curve" && same(analysis.id, record.id)) {
+        el.append(html("h4", title(analysis.name)))
+        this.renderNativeLine(el, analysis.points.map(point => [point.x, point.y]), analysis.unit)
+      }
+    }
+    for (const field of nativeFields) this.renderNativeField(el, field)
+  }
+  renderNativeEdit(el, field, path, input, label, action = "Set") {
+    const form = html("form", undefined, "cw-inline-form cw-property-form")
+    const save = this.widget("button", action); save.type = "submit"
+    form.append(this.widget("label", label), input, save)
+    form.addEventListener("submit", event => {
+      event.preventDefault()
+      this.edit({kind: "native_field", id: field.id, field: field.field, path, value: input.value})
+    })
+    el.append(form)
+  }
+  renderNativeTree(el, field, node, label = "Value") {
+    if (!node) return
+    if (node.kind === "leaf") {
+      const input = this.valueInput({base: node.type === "symbol" ? "string" : node.type, required: true}, node.value, "Edit " + label)
+      this.renderNativeEdit(el, field, node.path, input, label)
+      return
+    }
+    if (node.kind === "opaque" || node.kind === "nil") {
+      el.append(html("p", label + ": " + (node.source || "nil") + " (read-only)", "cw-muted"))
+      return
+    }
+    const group = html("details"); group.open = true
+    group.append(html("summary", label + " (" + (node.children || node.entries || []).length + ")"))
+    const children = html("div"); children.style.paddingLeft = "12px"
+    if (node.collection) {
+      const details = html("details")
+      details.append(html("summary", "Add, remove or reorder literal entries"))
+      const input = html("textarea"); input.rows = 4; input.value = node.collection.source
+      input.style.width = "100%"
+      this.renderNativeEdit(details, field, node.collection.path, input, "Ruby literal collection", "Apply")
+      children.append(details)
+    }
+    if (node.kind === "list") (node.children || []).forEach((child, i) => this.renderNativeTree(children, field, child, "#" + (i + 1)))
+    if (node.kind === "map") (node.entries || []).forEach(entry => this.renderNativeTree(children, field, entry.child, entry.key))
+    group.append(children); el.append(group)
+  }
+  renderNativeField(el, field) {
+    const panel = html("div"); panel.style.marginTop = "16px"
+    panel.append(html("h4", title(field.field)))
+    if (field.view === "formula") {
+      const input = html("textarea"); input.rows = 2; input.value = field.source; input.style.width = "100%"
+      this.renderNativeEdit(panel, field, [], input, "Numeric formula", "Apply formula")
+      const keys = Object.keys(field.points?.[0]?.inputs || {})
+      const x = keys[0]
+      this.renderNativeLine(panel, field.points.map(point => [point.inputs[x], point.value]), x || "Sample")
+      this.renderProjectionTable(panel, [...keys.map(title), "Value"], field.points.map(point => [...keys.map(name => point.inputs[name]), point.value]))
+    } else {
+      if (field.visual) this.renderNativeVisual(panel, field.visual)
+      this.renderNativeTree(panel, field, field.tree, title(field.field))
+    }
+    el.append(panel)
+  }
+  renderNativeLine(el, points, unit) {
+    const valid = points.filter(point => point.length === 2 && point.every(Number.isFinite))
+    if (!valid.length) return
+    const width = 540, height = 230, left = 56, top = 16, right = 20, bottom = 40
+    const xs = valid.map(point => point[0]), ys = valid.map(point => point[1])
+    const xMin = Math.min(...xs), xMax = Math.max(...xs), yMin = Math.min(0, ...ys), yMax = Math.max(0, ...ys)
+    const x = value => left + (value - xMin) / (xMax - xMin || 1) * (width - left - right)
+    const y = value => height - bottom - (value - yMin) / (yMax - yMin || 1) * (height - top - bottom)
+    const graph = svg("svg", {viewBox: "0 0 " + width + " " + height, width: "100%", role: "img", "aria-label": "Sampled curve"})
+    for (let i = 0; i <= 4; i++) {
+      const value = yMin + (yMax - yMin) * i / 4
+      graph.append(svg("line", {x1: left, x2: width - right, y1: y(value), y2: y(value), stroke: "currentColor", opacity: .14}))
+      graph.append(svg("text", {x: left - 7, y: y(value) + 4, "text-anchor": "end", "font-size": 11, fill: "currentColor"}, Number(value.toPrecision(4)).toString()))
+    }
+    graph.append(svg("polyline", {points: valid.map(point => x(point[0]) + "," + y(point[1])).join(" "), fill: "none", stroke: "currentColor", "stroke-width": 2}))
+    for (const point of valid) {
+      const dot = svg("circle", {cx: x(point[0]), cy: y(point[1]), r: 3, fill: "currentColor"})
+      dot.append(svg("title", {}, point.join(": "))); graph.append(dot)
+    }
+    for (const value of [...new Set([xMin, xMax])]) graph.append(svg("text", {x: x(value), y: height - bottom + 18, "text-anchor": "middle", "font-size": 11, fill: "currentColor"}, String(value)))
+    graph.append(svg("text", {x: width / 2, y: height - 4, "text-anchor": "middle", "font-size": 12, fill: "currentColor"}, unit || "Input"))
+    el.append(graph)
+  }
+  renderNativeTimeline(el, analysis) {
+    if (!analysis.rows.length) return
+    const panel = html("div"); panel.style.marginBottom = "12px"
+    panel.append(html("h3", title(analysis.name)), html("p", "Literal declarations only · " + analysis.unit, "cw-muted"))
+    const min = Math.min(...analysis.rows.map(row => row.start)), max = Math.max(...analysis.rows.map(row => row.finish))
+    const width = 650, height = 38 + analysis.rows.length * 25
+    const x = value => 175 + (value - min) / (max - min || 1) * 430
+    const graph = svg("svg", {viewBox: "0 0 " + width + " " + height, width: "100%", role: "img", "aria-label": title(analysis.name)})
+    for (const [i, row] of analysis.rows.entries()) {
+      const y = 20 + i * 25
+      graph.append(svg("text", {x: 5, y: y + 4, fill: "currentColor", "font-size": 11}, String(row.label)))
+      graph.append(svg("line", {x1: 175, x2: 605, y1: y, y2: y, stroke: "currentColor", opacity: .12}))
+      if (row.start === row.finish) graph.append(svg("circle", {cx: x(row.start), cy: y, r: 4, fill: "currentColor"}))
+      else graph.append(svg("rect", {x: x(row.start), y: y - 5, width: Math.max(2, x(row.finish) - x(row.start)), height: 10, rx: 2, fill: "currentColor"}))
+      graph.append(svg("text", {x: x(row.start), y: y + 12, "font-size": 9, fill: "currentColor"}, String(row.start)))
+    }
+    graph.append(svg("text", {x: 605, y: height - 3, "text-anchor": "end", fill: "currentColor", "font-size": 10}, String(max)))
+    panel.append(graph)
+    el.append(panel)
+  }
+  renderNativeVisual(el, visual) {
+    if (visual.kind === "weights") {
+      const headers = ["Choice", "Weight", "Normalized share"]
+      this.renderProjectionTable(el, headers, visual.rows.map(row => [row.label, row.weight, (row.fraction * 100).toFixed(1) + "%"]))
+      for (const row of visual.rows) {
+        const bar = html("div"); bar.style.height = "7px"; bar.style.background = "currentColor"; bar.style.opacity = ".65"
+        bar.style.width = (row.fraction * 100) + "%"
+        el.append(html("p", row.label), bar)
+      }
+    } else if (visual.kind === "path") {
+      const points = visual.segments.flatMap(segment => segment.controls)
+      const xs = points.map(point => point[0]), ys = points.map(point => point[1])
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
+      const width = 540, height = 240, scale = Math.min(480 / (maxX - minX || 1), 180 / (maxY - minY || 1))
+      const x = value => 30 + (value - minX) * scale
+      const y = value => 210 - (value - minY) * scale
+      const coords = list => list.map(point => x(point[0]) + "," + y(point[1])).join(" ")
+      const graph = svg("svg", {viewBox: "0 0 " + width + " " + height, width: "100%", role: "img", "aria-label": "Relative cubic flight path"})
+      for (const segment of visual.segments) {
+        graph.append(svg("polyline", {points: coords(segment.controls), fill: "none", stroke: "currentColor", "stroke-dasharray": "4 4", opacity: .4}))
+        graph.append(svg("polyline", {points: coords(segment.points), fill: "none", stroke: "currentColor", "stroke-width": 2.5}))
+        for (const point of segment.controls) graph.append(svg("circle", {cx: x(point[0]), cy: y(point[1]), r: 3, fill: "currentColor"}))
+      }
+      el.append(html("p", "Relative cubic segments · " + visual.seconds + " seconds", "cw-muted"), graph)
+    } else if (visual.kind === "dialogue") {
+      const nodes = visual.nodes.map(node => ({id: node.id}))
+      for (const edge of visual.edges) if (!nodes.some(node => node.id === edge.target)) nodes.push({id: edge.target})
+      const layout = layoutGraph(nodes, visual.edges)
+      const graph = svg("svg", {viewBox: "0 0 " + layout.width + " " + layout.height, width: "100%", role: "img", "aria-label": "Dialogue choices"})
+      for (const edge of visual.edges) {
+        const a = layout.positions.get(key(edge.source)), b = layout.positions.get(key(edge.target))
+        if (!a || !b) continue
+        const ax = a.x + a.width / 2, ay = a.y + a.height / 2
+        const bx = b.x + b.width / 2, by = b.y + b.height / 2
+        const dx = bx - ax, dy = by - ay
+        if (dx === 0 && dy === 0) continue // The edge table retains self-loops.
+        const length = Math.hypot(dx, dy), ux = dx / length, uy = dy / length
+        const clip = p => Math.min(p.width / 2 / Math.abs(ux), p.height / 2 / Math.abs(uy))
+        const x1 = ax + ux * clip(a), y1 = ay + uy * clip(a)
+        const x2 = bx - ux * clip(b), y2 = by - uy * clip(b)
+        const line = svg("line", {x1, y1, x2, y2, stroke: "currentColor", opacity: .55})
+        line.append(svg("title", {}, edge.label || edge.target)); graph.append(line)
+        graph.append(svg("polygon", {points: [[x2, y2], [x2 - ux * 9 + uy * 4, y2 - uy * 9 - ux * 4],
+          [x2 - ux * 9 - uy * 4, y2 - uy * 9 + ux * 4]].map(point => point.join(",")).join(" "), fill: "currentColor"}))
+      }
+      for (const node of nodes) {
+        const p = layout.positions.get(key(node.id))
+        const g = svg("g", {class: "cw-node cw-node-entity", transform: "translate(" + p.x + " " + p.y + ")"})
+        g.append(svg("rect", {width: p.width, height: p.height, rx: 6}), svg("text", {x: 10, y: 25, class: "cw-node-label"}, node.id))
+        graph.append(g)
+      }
+      el.append(graph)
+      this.renderProjectionTable(el, ["From", "Choice", "To", "Event"], visual.edges.map(edge => [edge.source, edge.label, edge.target + (edge.external ? " (external)" : ""), edge.event]))
     }
   }
   renderRecordRelationships(el, data) {

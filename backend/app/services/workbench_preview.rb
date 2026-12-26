@@ -52,6 +52,11 @@ class WorkbenchPreview
       updated = create_record(document, operation, revision)
     when "property"
       updated = edit_property(document, operation, revision)
+    when "native_field"
+      key = resolve_key(document, operation[:id])
+      field = identifier(operation[:field])
+      updated = document.edit_native_field(key, field, path: operation[:path],
+        input: operation[:value], expected_revision: revision)
     when "relationship"
       updated = edit_single_relationship(document, operation, revision)
     when "unset"

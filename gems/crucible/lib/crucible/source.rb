@@ -25,6 +25,7 @@ module Crucible
         projection = NativeProjection.new(domain, grammar, parsed.value.statements&.body || [], @source,
           literal: method(:literal))
         @native_report = projection.report
+        @native_slots = Crucible.freeze_tree(projection.slots)
         @ranges = Crucible.freeze_tree(projection.ranges)
         @workspace = Workspace.new(domain, projection.records)
         @declarations.freeze
@@ -133,6 +134,54 @@ module Crucible
         patches << [source.bytesize, source.bytesize, prefix + text]
       end
       apply_patches(patches)
+    end
+
+    # Revision-scoped edits of a native AST leaf, pure literal collection, or
+    # validated numeric formula. No caller supplies executable code or offsets.
+    def edit_native_field(key, field, path:, input:, expected_revision: revision)
+      raise Invalid, "Stale source revision" unless expected_revision == revision
+      unless native? && path.is_a?(Array) && path.size <= NativeTree::MAX_DEPTH &&
+             path.all? { |part| part.is_a?(Integer) && part.between?(0, NativeTree::MAX_NODES) } &&
+             input.is_a?(String) && input.valid_encoding? && input.bytesize <= 16_384
+        raise Invalid, "Invalid native field edit"
+      end
+      slot = @native_slots.fetch([key, field, path]) { raise Invalid, "Unknown or opaque native field" }
+      replacement = case slot[:kind]
+      when :leaf
+        value = case slot[:type]
+        when :integer then Integer(input, 10, exception: false)
+        when :decimal then Float(input, exception: false)
+        when :symbol then input.to_sym unless input.empty? || input.bytesize > 256
+        when :string then input
+        when :boolean then input == "true" ? true : (false if input == "false")
+        end
+        if value.nil? || (value.is_a?(Float) && !value.finite?)
+          raise Invalid, "Invalid literal value"
+        end
+        if slot[:word]
+          unless input.match?(/\A[a-zA-Z0-9_]+\z/)
+            raise Invalid, "Word array entries must be simple words; replace the collection for other values"
+          end
+          input
+        else
+          encode(value)
+        end
+      when :collection
+        tree = NativeTree.parse_collection(input)
+        raise Invalid, "Collection shape cannot change" unless tree.tree[:kind] == slot[:shape]
+        input
+      when :formula
+        node = NativeFormula.parse(input)
+        points = NativeFormula.project(node, slot[:samples])
+        descriptor = domain.definition(key.first)[:properties][field]
+        if descriptor && !points.all? { |point| domain.check_value(point[:value], descriptor) }
+          raise Invalid, "Formula samples do not match the declared property type"
+        end
+        input
+      else raise Invalid, "Unknown native edit slot"
+      end
+      first, last = slot[:range]
+      apply_patches([[first, last, replacement]])
     end
 
     # Write a canonical field or its existing literal without replacing the

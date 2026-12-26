@@ -783,3 +783,35 @@ test("native imports edit only projected literals and do not offer structural cr
     assert.match(create.children[0].textContent, /existing literals only/)
   } finally {globalThis.document = oldDocument}
 })
+
+test("native structured and formula edits submit revision-local source paths", () => {
+  const {view} = setup()
+  const oldDocument = globalThis.document
+  const element = tag => ({tag, children: [], style: {}, attributes: {},
+    append(...children) {this.children.push(...children)},
+    setAttribute(name, value) {this.attributes[name] = value},
+    addEventListener(name, callback) {this[name] = callback}})
+  globalThis.document = {createElement: element, createElementNS: (_, tag) => element(tag)}
+  view.widget = kind => element(kind)
+  view.valueInput = (_, value) => ({value: String(value)})
+  view.renderProjectionTable = () => {}
+  const edits = []
+  view.edit = operation => edits.push(operation)
+  const descendants = node => [node, ...(node.children || []).flatMap(descendants)]
+  try {
+    const root = element("div")
+    view.renderNativeField(root, {id: ["recipe", "potion"], field: "inputs", view: "tree",
+      tree: {kind: "map", entries: [{key: "herb", child: {kind: "leaf", type: "integer", value: 2, path: [0]}}]}})
+    const leafForm = descendants(root).find(node => node.tag === "form")
+    leafForm.children[1].value = "3"
+    leafForm.submit({preventDefault() {}})
+    assert.deepEqual(edits[0], {kind: "native_field", id: ["recipe", "potion"], field: "inputs", path: [0], value: "3"})
+    view.renderNativeField(root, {id: ["friendly", "Missile"], field: "damage", view: "formula",
+      source: "->(rank) { rank * 2 }", points: [{inputs: {rank: 1}, value: 2}, {inputs: {rank: 2}, value: 4}]})
+    const formulaForm = descendants(root).filter(node => node.tag === "form")[1]
+    formulaForm.children[1].value = "->(rank) { rank * 3 }"
+    formulaForm.submit({preventDefault() {}})
+    assert.deepEqual(edits[1], {kind: "native_field", id: ["friendly", "Missile"], field: "damage", path: [], value: "->(rank) { rank * 3 }"})
+    assert.ok(descendants(root).some(node => node.tag === "polyline"))
+  } finally {globalThis.document = oldDocument}
+})

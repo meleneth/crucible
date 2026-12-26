@@ -43,6 +43,22 @@ grammar do
   native_record :friendly, within: :weapon, identity: :parent
   native_record :hostile, within: :weapon, identity: :parent
   native_record :defaults, identity: :singleton
+  native_field :friendly, :count, view: :formula,
+    samples: [{rank: 1, power: 0}, {rank: 2, power: 1}, {rank: 3, power: 2}, {rank: 4, power: 3}]
+  native_field :friendly, :damage, view: :formula,
+    samples: [{rank: 1, power: 0}, {rank: 2, power: 1}, {rank: 3, power: 2}, {rank: 4, power: 3}]
+  native_field :friendly, :blast, view: :formula,
+    samples: [{rank: 1, power: 0}, {rank: 2, power: 1}, {rank: 3, power: 2}, {rank: 4, power: 3}]
+  native_field :friendly, :orbit_radius, view: :formula,
+    samples: [{rank: 1, power: 0}, {rank: 2, power: 1}, {rank: 3, power: 2}, {rank: 4, power: 3}]
+  native_field :hostile, :count, view: :formula,
+    samples: [{rank: 1, power: 0}, {rank: 2, power: 1}, {rank: 3, power: 2}, {rank: 4, power: 3}]
+  native_field :hostile, :damage, view: :formula,
+    samples: [{rank: 1, power: 0}, {rank: 2, power: 1}, {rank: 3, power: 2}, {rank: 4, power: 3}]
+  native_field :hostile, :blast, view: :formula,
+    samples: [{rank: 1, power: 0}, {rank: 2, power: 1}, {rank: 3, power: 2}, {rank: 4, power: 3}]
+  native_field :hostile, :orbit_radius, view: :formula,
+    samples: [{rank: 1, power: 0}, {rank: 2, power: 1}, {rank: 3, power: 2}, {rank: 4, power: 3}]
 end
 
 workbench :vectorburn_weapons do

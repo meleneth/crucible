@@ -25,4 +25,16 @@ RSpec.describe "native design projects" do
     expect(changed[:source]).to include("count: ->(rank, power) { rank >= 3 ? 2 : 1 }")
     expect(project.revisions.count).to eq(2)
   end
+  it "persists a formula edit and recomputes its samples" do
+    project = ProjectWorkspace.create!(name: "Formula", starter: "vectorburn_weapons")
+    revision = project.head_revision
+    changed = ProjectWorkspace.new(project).edit(operation: {
+      kind: "native_field", id: ["friendly", "Missile"], field: "damage", path: [],
+      value: "->(rank, power) { 12.0 + power * 5 }"
+    }, source_revision: revision.source_digest, expected_revision_id: revision.id)
+    formula = changed[:native_import][:fields].find { |field| field[:id] == [:friendly, :Missile] && field[:field] == :damage }
+    expect(formula[:points].map { |point| point[:value] }).to eq([12.0, 17.0, 22.0, 27.0])
+    expect(project.revisions.count).to eq(2)
+  end
+
 end

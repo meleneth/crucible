@@ -1,6 +1,6 @@
 # Native DSL design imports
 
-Crucible can now project explicitly selected, existing scalar literals directly
+Crucible can now project explicitly selected, existing literals and bounded numeric expressions directly
 out of a Ruby DSL which contains ordinary executable Ruby. The entire original
 source remains the project DSL, including comments, loops, lambdas, requires,
 unmodeled hashes and other declarations. The workbench **never evaluates** it.
@@ -42,34 +42,55 @@ literal symbol), `:singleton` (the token), and `:ordinal` (source-local call
 order; not a stable identity across reorder). All names and receiver paths
 are matched as syntax; they do not invoke Ruby methods or resolve constants.
 
-These mappings project only declared scalar fields. Existing literal edits
-use Prism value byte ranges and the same revision/digest transaction as the
-canonical DSL. Forms cannot create, remove or rename native declarations,
-or insert missing fields: opaque Ruby may refer to them. Use raw source for
-these operations, and run the originating game's compiler/test suite before
-promoting source back upstream. Computed and unsupported mapped fields are
-identified as opaque in the editor. Defaults and generated rows are not
-inferred. Non-native projects retain their existing closed grammar.
+These mappings project existing scalar fields. The new bindings expose nested
+collections and specialized views using the same source revision transaction:
 
-## Current editor coverage and next affordances
+    grammar do
+      native_record :friendly, within: :weapon, identity: :parent
+      native_field :friendly, :damage, view: :formula,
+        samples: [{rank: 1, power: 0}, {rank: 2, power: 1}]
+    end
 
-- Fairlanes content: separate skill, monster, gear, consumable, material,
-  recipe, biome, status, equipment policy, scaling and resource pages.
-  Literal XP, duration, monster stats, learning chance and budget tuning are
-  editable. Tables compare authored values, not generated runtime defaults.
-- Fairlanes story: story events, objectives, dialogue headers and the
-  opening regression's scalar fields. Dialogue-node graphs and choice
-  editing require nested structured literals and references.
-- Vectorburn level: enemy profiles, literal corridor sections, duration,
-  asteroid count and boss timing. Procedural encounters, transit schedules
-  and flight paths require timeline and path editing and a verified
-  game-side expansion adapter.
-- Vectorburn weapons: friendly/hostile profiles and defaults. Rank-dependent
-  lambdas remain opaque. Formula editing and graphing need a safe expression
-  model or a trusted native compiler result, not evaluation of project source.
+## Editor coverage
 
-Fairlanes' generated declarations, regression DSL, and the Vectorburn HUD
-effect DSL are not separate imported workspaces in this first slice.
-Hyperverse currently has no discovered Ruby game-design DSL: its sector
-and drone tuning lives in native C++. Leave its source of truth there until
-a real design-data extraction is agreed.
+| Reusable affordance | Actual imported use |
+| --- | --- |
+| Nested literal tree | Fairlanes recipes, monster skills/resistances, gear, encounter pools, dialogue and routes |
+| Weighted distribution | Fairlanes equipment-profile stat, equipment and armor weights |
+| Dialogue graph | Fairlanes dialogue nodes, choices, events and external exits |
+| Relative cubic path | Vectorburn flight paths, control points, segments and duration |
+| Timeline | Vectorburn directly authored encounter/supply calls (seconds) and corridor intervals (world x) |
+| Numeric curve | Vectorburn weapon lambdas and Fairlanes stat-only capped scaling |
+
+The Meta-DSL declares `native_field` views and `native_analysis` analyses;
+no project names are hard-coded in the UI. Native record mappings can select
+a literal receiver and positional argument slots. Every edit is revision
+checked and patches a Prism byte range, then parses the entire new document.
+Collection leaves can be edited independently. Pure arrays and braced hashes
+without comments can also be replaced as a unit (add, remove, reorder).
+Computed children remain opaque; comments and arbitrary source are preserved.
+
+Formula previews accept numeric literals, the declared lambda parameters,
+arithmetic, comparisons and a conditional; they compile to a closed numeric
+interpreter with finite bounded results. No Ruby eval or arbitrary method
+dispatch. Sample values validate against the declared property type. Samples
+are authored in the Meta-DSL, not assumed to represent every possible runtime
+input. Unsupported formula expressions remain opaque. The Fairlanes stat
+curve excludes resource and affinity adjustments. Weighted charts show
+normalized literal weights, not guaranteed runtime roll probabilities.
+
+Timelines are partial: loops and computed values do not execute, and generated
+encounters/defaults are not inferred. Native forms cannot create, remove or
+rename top-level declarations or insert missing fields. These remain raw
+source operations; run the originating game's compiler/test suite before
+promoting source back upstream. Non-native projects retain their closed grammar.
+
+The follow-up migration upgrades only previously shipped, byte-identical
+native Meta-DSL contracts by appending a new revision with the original source
+and seeds. Custom contracts, incompatible sources and previous revisions
+remain untouched.
+
+Fairlanes' generated declarations and Vectorburn HUD DSL remain unimported.
+Hyperverse currently has no discovered Ruby game-design DSL: its sector and
+drone tuning lives in native C++. Leave its source of truth there until a real
+design-data extraction is agreed.

@@ -21,7 +21,7 @@ module Crucible
                    unlocks: nil, operation: nil},
       projection: {processes: nil, focus: nil, roles: nil, peers: :peers},
       peers: {same: nil},
-      grammar: {declaration: :declaration, native_record: nil},
+      grammar: {declaration: :declaration, native_record: nil, native_field: nil, native_analysis: nil},
       declaration: {field: nil, entry: :entry},
       entry: {target: nil, attribute: nil, keyword: nil},
       affordances: {register: nil},
@@ -64,7 +64,12 @@ module Crucible
 
     def schema
       result = {domain: domain.schema, grammar: grammar.declarations, workbench: workbench.schema}
-      result[:native_records] = grammar.native_records if grammar.native?
+      if grammar.native?
+        result[:native_records] = grammar.native_records
+        # Use rows rather than array keys at the JSON boundary.
+        result[:native_fields] = grammar.native_fields.map { |(type, field), binding| binding.merge(type: type, field: field) }
+        result[:native_analyses] = grammar.native_analyses
+      end
       Crucible.freeze_tree(result)
     end
 

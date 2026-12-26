@@ -921,6 +921,140 @@ module Crucible
         required false
         variadic false
       end
+      argument :grammar_native_record_keyword_record_receiver do
+        declaration :grammar_native_record
+        token :record_receiver
+        placement :keyword
+        format :literal
+        position 6
+        required false
+        variadic false
+      end
+      argument :grammar_native_record_keyword_positions do
+        declaration :grammar_native_record
+        token :positions
+        placement :keyword
+        format :literal
+        position 7
+        required false
+        variadic false
+      end
+      declaration :grammar_native_field do
+        scope :grammar
+        token :native_field
+      end
+      argument :grammar_native_field_positional_type do
+        declaration :grammar_native_field
+        token :type
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :grammar_native_field_positional_field do
+        declaration :grammar_native_field
+        token :field
+        placement :positional
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      argument :grammar_native_field_keyword_view do
+        declaration :grammar_native_field
+        token :view
+        placement :keyword
+        format :symbol
+        position 2
+        required false
+        variadic false
+      end
+      argument :grammar_native_field_keyword_repeated do
+        declaration :grammar_native_field
+        token :repeated
+        placement :keyword
+        format :boolean
+        position 3
+        required false
+        variadic false
+      end
+      argument :grammar_native_field_keyword_samples do
+        declaration :grammar_native_field
+        token :samples
+        placement :keyword
+        format :literal
+        position 4
+        required false
+        variadic false
+      end
+      declaration :grammar_native_analysis do
+        scope :grammar
+        token :native_analysis
+      end
+      argument :grammar_native_analysis_positional_name do
+        declaration :grammar_native_analysis
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
+      argument :grammar_native_analysis_keyword_kind do
+        declaration :grammar_native_analysis
+        token :kind
+        placement :keyword
+        format :symbol
+        position 1
+        required true
+        variadic false
+      end
+      argument :grammar_native_analysis_keyword_records do
+        declaration :grammar_native_analysis
+        token :records
+        placement :keyword
+        format :literal
+        position 2
+        required true
+        variadic false
+      end
+      argument :grammar_native_analysis_keyword_fields do
+        declaration :grammar_native_analysis
+        token :fields
+        placement :keyword
+        format :hash
+        position 3
+        required true
+        variadic false
+      end
+      argument :grammar_native_analysis_keyword_unit do
+        declaration :grammar_native_analysis
+        token :unit
+        placement :keyword
+        format :literal
+        position 4
+        required false
+        variadic false
+      end
+      argument :grammar_native_analysis_keyword_samples do
+        declaration :grammar_native_analysis
+        token :samples
+        placement :keyword
+        format :literal
+        position 5
+        required false
+        variadic false
+      end
+      argument :grammar_native_analysis_keyword_defaults do
+        declaration :grammar_native_analysis
+        token :defaults
+        placement :keyword
+        format :hash
+        position 6
+        required false
+        variadic false
+      end
       declaration :declaration_field do
         scope :declaration
         token :field

@@ -126,32 +126,82 @@ module Crucible
   def self.grammar(domain, &block)
     builder = GrammarBuilder.new(domain)
     builder.instance_eval(&block)
-    Grammar.new(domain, builder.data, native_records: builder.native_records)
+    Grammar.new(domain, builder.data, native_records: builder.native_records,
+      native_fields: builder.native_fields, native_analyses: builder.native_analyses)
   end
 
   class GrammarBuilder
-    attr_reader :data, :native_records
+    attr_reader :data, :native_records, :native_fields, :native_analyses
 
     def initialize(domain)
       @domain = domain
       @data = {}
       @native_records = {}
+      @native_fields = {}
+      @native_analyses = {}
     end
 
-    # Opt-in bridge for an existing Ruby-shaped DSL. Only declared scalar
-    # literal slots are writable; surrounding code is never executed.
-    def native_record(type, token: type, form: :keywords, within: nil, receiver: nil, identity: :argument)
+    # Opt-in bridge for an existing Ruby-shaped DSL. Only declared
+    # literal and bounded numeric expression slots are writable; surrounding code is never executed.
+    def native_record(type, token: type, form: :keywords, within: nil, receiver: nil, identity: :argument,
+                      record_receiver: nil, positions: [])
       definition = @domain.definition(type)
       unless %i[keywords block].include?(form) && %i[argument parent ordinal singleton].include?(identity) &&
              [type, token, within].compact.all? { |name| name.is_a?(Symbol) } &&
              (receiver.nil? || (within && receiver.is_a?(String))) &&
              (identity != :parent || within) &&
+             (record_receiver.nil? || record_receiver.is_a?(String)) &&
+             positions.is_a?(Array) && positions.uniq == positions &&
+             positions.all? { |name| definition[:properties].key?(name) } &&
+             (positions.empty? || (form == :keywords && identity != :argument)) &&
              definition[:relationships].empty? && !definition[:catalog] &&
              definition[:properties].values.none? { |p| p[:catalog] }
         raise Invalid, "Invalid native record mapping"
       end
       raise Invalid, "Duplicate native record mapping #{type}" if native_records.key?(type)
       native_records[type] = {token: token, form: form, within: within, receiver: receiver, identity: identity}
+      native_records[type][:record_receiver] = record_receiver if record_receiver
+      native_records[type][:positions] = positions unless positions.empty?
+    end
+
+    def native_field(type, field, view: :tree, repeated: false, samples: [])
+      @domain.definition(type)
+      unless field.is_a?(Symbol) && %i[tree weights dialogue path formula].include?(view) &&
+             [true, false].include?(repeated) && (!repeated || view != :formula) &&
+             samples.is_a?(Array) && samples.size <= 128
+        raise Invalid, "Invalid native field binding"
+      end
+      if view == :formula
+        unless !samples.empty? && samples.all? { |row| row.is_a?(Hash) && !row.empty? &&
+              row.keys.all? { |key| key.is_a?(Symbol) } && samples.first.is_a?(Hash) &&
+              row.keys.size == samples.first.keys.size && (row.keys - samples.first.keys).empty? &&
+              row.values.all? { |value| value.is_a?(Numeric) && value.real? && value.finite? } }
+          raise Invalid, "Formula requires bounded named numeric sample inputs"
+        end
+      elsif !samples.empty?
+        raise Invalid, "Only formula fields use named samples"
+      end
+      key = [type, field]
+      raise Invalid, "Duplicate native field #{key.inspect}" if native_fields.key?(key)
+      native_fields[key] = {view: view, repeated: repeated, samples: samples}
+    end
+
+    def native_analysis(name, kind:, records:, fields:, unit: "", samples: [], defaults: {})
+      types = Array(records)
+      required = {timeline: %i[start], capped_linear: %i[base numerator denominator cap]}[kind]
+      allowed = kind == :timeline ? %i[start finish label] : required
+      unless name.is_a?(Symbol) && required && !types.empty? && types.uniq == types &&
+             fields.is_a?(Hash) && (required - fields.keys).empty? && (fields.keys - allowed).empty? &&
+             types.all? { |type| fields.values.all? { |field| @domain.definition(type)[:properties].key?(field) } } &&
+             unit.is_a?(String) && samples.is_a?(Array) && samples.size <= 128 &&
+             samples.all? { |value| value.is_a?(Integer) && value.between?(0, 1_000_000) } &&
+             defaults.is_a?(Hash) && (defaults.keys - fields.keys).empty? &&
+             defaults.values.all? { |value| value.is_a?(Numeric) && value.real? && value.finite? } &&
+             (kind == :timeline ? samples.empty? : !samples.empty?)
+        raise Invalid, "Invalid native analysis binding"
+      end
+      raise Invalid, "Duplicate native analysis #{name}" if native_analyses.key?(name)
+      native_analyses[name] = {kind: kind, records: types, fields: fields, unit: unit, samples: samples, defaults: defaults}
     end
 
     def declaration(type, &block)
@@ -230,15 +280,26 @@ module Crucible
   end
 
   class Grammar
-    attr_reader :domain, :declarations, :native_records
+    attr_reader :domain, :declarations, :native_records, :native_fields, :native_analyses
 
-    def initialize(domain, declarations, native_records: {})
+    def initialize(domain, declarations, native_records: {}, native_fields: {}, native_analyses: {})
       if !native_records.empty? && !declarations.empty?
         raise Invalid, "Native and canonical source grammars cannot be mixed"
       end
       @domain = domain
       @declarations = Crucible.freeze_tree(declarations)
       @native_records = Crucible.freeze_tree(native_records)
+      unless native_fields.keys.all? { |type, _| native_records.key?(type) } &&
+             native_analyses.values.all? { |analysis| (analysis[:records] - native_records.keys).empty? }
+        raise Invalid, "Native field and analysis bindings need native records"
+      end
+      native_fields.each do |(type, _), binding|
+        if binding[:repeated] && native_records.fetch(type)[:form] != :block
+          raise Invalid, "Repeated native fields require a block record"
+        end
+      end
+      @native_fields = Crucible.freeze_tree(native_fields)
+      @native_analyses = Crucible.freeze_tree(native_analyses)
       freeze
     end
 
