@@ -23,7 +23,7 @@ module Crucible
       peers: {same: nil},
       grammar: {declaration: :declaration},
       declaration: {field: nil, entry: :entry},
-      entry: {target: nil, attribute: nil},
+      entry: {target: nil, attribute: nil, keyword: nil},
       affordances: {register: nil},
       workbench: {view: :view},
       view: WorkbenchViewBuilder::PANEL_KINDS.to_h { |kind| [kind, nil] }.merge(synchronize_selection: nil, surface: :surface, query: :query, parameter: nil, scenario: nil, sweep: nil, plan: :plan),

@@ -16,6 +16,17 @@ Source audit: meleneth/rovlem src/stores/skill.ts. Existing prototype implements
 
 First calculation: steady-state actions, resource production/consumption, XP and net sale value per hour. Assumes uninterrupted actions at a fixed positive duration, guaranteed outputs and input availability. Does not model finite inventory, random duration, market behavior, offline progress or competing actions.
 
+The separate Rovlem skill-progression starter demonstrates authored skill
+records, action XP and duration, and typed level gates:
+
+    requires :smithing, level: 40
+    requires :mining, level: 30
+
+The relationship editor and graph preserve these attributes, and the action
+rate query reports XP/hour. The graph still treats skills as structural
+prerequisites, not numeric player-state predicates; no levelling curve or
+time-to-unlock simulation is implied.
+
 Planned labs: production chains, time-to-unlock, upgrade payback, resource bottlenecks, strategy comparisons, astrology-like modifiers, finite inventory and discrete event simulation.
 
 ## Modifiers

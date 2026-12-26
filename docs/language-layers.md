@@ -75,7 +75,21 @@ A separate grammar describes compact source calls:
     end
 
 The nested entry declarations name positional arguments in their authored
-order. The grammar compiler validates all required attributes, argument paths,
+order. An attributed relationship can also bind named attributes as keywords:
+
+    entry :requires, into: :requirements do
+      target
+      keyword :level
+    end
+
+This accepts `requires :smithing, level: 40` for a collection targeting skills
+with a typed `level` attribute. Multiple calls compose in source order. Named
+arguments may be mixed with positional attributes; optional keyword attributes
+can be omitted. Unknown or duplicate keywords, splats and executable
+expressions are rejected. Structural editing emits keyword spelling, and
+attribute edits retain the original source formatting and comments.
+
+The grammar compiler validates all required attributes, argument paths,
 collection cardinality and token collisions against the domain. A simple
 field :label, into: :display declaration aliases a one-literal field.
 

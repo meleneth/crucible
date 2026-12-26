@@ -15,6 +15,7 @@ class ProjectWorkspace
   def self.create!(name:, starter:)
     candidate = case starter
     when "fixture" then WorkbenchPreview.new.initial
+    when "skills" then WorkbenchPreview.new(meta_source: Crucible::Labs.rovlem_skills_meta_source).preview(source: Crucible::Labs.rovlem_skills_source, seeds: [])
     when "empty" then WorkbenchPreview.new.preview(source: "", seeds: [])
     when "custom" then WorkbenchPreview.new(meta_source: Crucible::Labs.custom_meta_source).preview(source: "", seeds: [])
     when "meta_language" then WorkbenchPreview.new(meta_source: Crucible::MetaLanguage::CONTRACT_SOURCE).preview(source: Crucible::MetaLanguage::DESCRIPTION_SOURCE, seeds: [])

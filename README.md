@@ -56,7 +56,13 @@ output directory on each run.
 
 No OpenTelemetry stack or Kubernetes resources in the initial scaffold. No GitHub Actions; GitLab CI only.
 
-Open the development backend at `/` to create and load durable progression projects. See [browser workbench](docs/browser-workbench.md) for persistence, transport and verification commands.
+Open the development backend at `/` to create and load durable progression projects.
+The **Rovlem skill progression** starter includes mining, smithing, actions,
+typed level requirements and XP/hour queries. Migration
+`20261226001000_reset_projects_and_seed_skill_progression` intentionally deletes
+all prior projects and revision history, then creates this example as a
+validated revision in one transaction. It is irreversible. Running
+`db:seed` on an empty database creates the example without deleting anything. See [browser workbench](docs/browser-workbench.md) for persistence, transport and verification commands.
 
 See [authored workspace contracts](docs/meta-source.md) for the Meta-DSL editor and atomic contract/source revision model.
 

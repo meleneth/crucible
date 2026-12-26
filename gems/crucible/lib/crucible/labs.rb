@@ -196,6 +196,158 @@ module Crucible
       META
     end
 
+    # A separate authored project for numerical skill gates. The older
+    # manufacturing fixture continues to exercise milestone and OR gates.
+    def self.rovlem_skills_meta_source
+      <<~'META'
+        domain :rovlem_skills do
+          semantic_type :level, base: :integer, minimum: 1
+          semantic_type :quantity, base: :integer, minimum: 1
+          definition :skill do
+            property :display, :string
+            property :maximum_level, :level
+          end
+          definition :item do
+            property :display, :string
+          end
+          definition :action do
+            property :display, :string
+            property :experience, :decimal, minimum: 0
+            property :duration_seconds, :decimal, minimum: 0.001
+            relationship :skill, target: :skill
+            relationship :requirements, target: :skill, many: true, required: false,
+              semantic: :requires, attributes: {level: :level}
+            relationship :inputs, target: :item, many: true, required: false,
+              semantic: :consumes, attributes: {quantity: :quantity}
+            relationship :outputs, target: :item, many: true, required: false,
+              semantic: :produces, attributes: {quantity: :quantity}
+          end
+          projection :progression do
+            processes :action
+            focus :item, :skill
+          end
+        end
+
+        grammar do
+          declaration :action do
+            entry :requires, into: :requirements do
+              target
+              keyword :level
+            end
+            entry :consumes, into: :inputs do
+              target
+              attribute :quantity
+            end
+            entry :produces, into: :outputs do
+              target
+              attribute :quantity
+            end
+          end
+        end
+
+        workbench :rovlem_skills do
+          view :progression, projection: :progression do
+            dependency_graph
+            content_inspector
+            audit_panel
+            synchronize_selection
+            query :action_rates, from: :action do
+              column :experience
+              column :duration_seconds
+              calculate :experience_per_hour, [:divide, [:multiply, [:field, :experience], 3600], [:field, :duration_seconds]]
+              column :experience_per_hour, label: "XP/hour"
+            end
+            surface do
+              layout :workspace, binding: :tabs do
+                layout :skills, binding: :columns, display: "Skills" do
+                  component :skill_list, widget: :record_list, binding: :records, command: :select, definition: :skill, display: "Skills"
+                  component :skill_properties, widget: :record_properties, binding: :record, command: :edit_properties, display: "Properties"
+                end
+                layout :actions, binding: :columns, display: "Actions" do
+                  component :action_list, widget: :record_list, binding: :records, command: :select, definition: :action, display: "Actions"
+                  layout :action_details do
+                    component :action_properties, widget: :record_properties, binding: :record, command: :edit_properties, display: "Properties"
+                    component :action_relationships, widget: :record_relationships, binding: :record, command: :edit_relationships, display: "Requirements and resources"
+                  end
+                end
+                component :rates, widget: :query_table, binding: :query, query: :action_rates, command: :select, display: "Experience rates"
+                component :graph, widget: :dependency_graph, binding: :graph, command: :select, display: "Dependency graph"
+              end
+            end
+          end
+        end
+      META
+    end
+
+    def self.rovlem_skills_source
+      <<~'RUBY'
+        skill :mining do
+          display "Mining"
+          maximum_level 99
+        end
+
+        skill :smithing do
+          display "Smithing"
+          maximum_level 99
+        end
+
+        item :copper_ore do
+          display "Copper ore"
+        end
+
+        item :iron_ore do
+          display "Iron ore"
+        end
+
+        item :copper_bar do
+          display "Copper bar"
+        end
+
+        item :iron_bar do
+          display "Iron bar"
+        end
+
+        action :mine_copper do
+          display "Mine copper"
+          skill :mining
+          experience 10
+          duration_seconds 3
+          requires :mining, level: 1
+          produces :copper_ore, 1
+        end
+
+        action :mine_iron do
+          display "Mine iron"
+          skill :mining
+          experience 25
+          duration_seconds 3
+          requires :mining, level: 20
+          produces :iron_ore, 1
+        end
+
+        action :smelt_copper do
+          display "Smelt copper"
+          skill :smithing
+          experience 15
+          duration_seconds 4
+          requires :smithing, level: 1
+          consumes :copper_ore, 2
+          produces :copper_bar, 1
+        end
+
+        action :smelt_iron do
+          display "Smelt iron"
+          skill :smithing
+          experience 55
+          duration_seconds 4
+          requires :smithing, level: 40
+          requires :mining, level: 30
+          consumes :iron_ore, 2
+          produces :iron_bar, 1
+        end
+      RUBY
+    end
+
     def self.rovlem_meta_source
       <<~'META'
         vocabulary do

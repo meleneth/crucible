@@ -171,15 +171,20 @@ module Crucible
       builder = EntryGrammarBuilder.new
       builder.instance_eval(&block)
       paths = builder.paths
+      keywords = builder.keywords
       attributes = descriptor.fetch(:attributes, {})
       target_path = attributes.empty? ? [] : [:target]
       expected = [[:target]] + attributes.keys.map { |name| [:attributes, name] }
       required = [[:target]] + attributes.filter_map { |name, spec| [:attributes, name] if spec.fetch(:required, true) }
-      unless paths.uniq == paths && (required - paths).empty? && (paths - expected).empty?
+      bindings = paths + keywords.map { |name| [:attributes, name] }
+      unless bindings.uniq == bindings && (required - bindings).empty? && (bindings - expected).empty? &&
+             keywords.all? { |name| /\A[a-z_][a-zA-Z0-9_]*\z/.match?(name.to_s) }
         raise Invalid, "Invalid compact entry arguments for #{canonical}"
       end
       paths = paths.map { |path| path == [:target] ? target_path : path }
-      add(token, {kind: :entry, field: canonical, paths: paths, attributed: !attributes.empty?})
+      spec = {kind: :entry, field: canonical, paths: paths, attributed: !attributes.empty?}
+      spec[:keywords] = keywords unless keywords.empty?
+      add(token, spec)
     end
 
     private
@@ -197,10 +202,14 @@ module Crucible
   end
 
   class EntryGrammarBuilder
-    attr_reader :paths
-    def initialize = @paths = []
+    attr_reader :paths, :keywords
+    def initialize
+      @paths = []
+      @keywords = []
+    end
     def target = @paths << [:target]
     def attribute(name) = @paths << [:attributes, name.to_sym]
+    def keyword(name) = @keywords << name.to_sym
   end
 
   class Grammar

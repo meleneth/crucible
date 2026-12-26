@@ -52,14 +52,14 @@ module Crucible
                        compact: mapping && mapping[:kind] == :entry}
           (@field_statements[[key, name]] ||= []) << statement
           if mapping && mapping[:kind] == :entry
-            if field_modes[name] == :literal || !field.block.nil? || values.size != mapping[:paths].size
+            if field_modes[name] == :literal || !field.block.nil?
               raise Invalid, "Invalid or mixed compact field #{name}"
             end
             field_modes[name] = :entry
             fields[name] ||= []
             address = [key, name, fields[name].length]
             entry = mapping[:attributed] ? {attributes: {}} : nil
-            mapping[:paths].zip(values).each do |path, value|
+            compact_bindings(values, mapping).each do |path, value|
               parsed_value = literal(value)
               if path.empty?
                 entry = parsed_value
@@ -220,7 +220,7 @@ module Crucible
         reason = nil
       end
       token_specs = tokens.map do |token, mapping|
-        {name: token, attributes: mapping[:paths].filter_map { |path| path.last if path.first == :attributes }}
+        {name: token, attributes: mapping[:paths].filter_map { |path| path.last if path.first == :attributes } + mapping.fetch(:keywords, [])}
       end
       Crucible.freeze_tree(relationship_contract(field, relationship).merge(
         mode: mode, reason: reason, members: workspace.entries_for(record[field], relationship), tokens: token_specs))
@@ -290,7 +290,7 @@ module Crucible
           token = member[:token] || (tokens.keys.first if tokens.size == 1)
           mapping = tokens.fetch(token) { raise Invalid, "Select an unambiguous compact entry token" }
           args = compact_arguments(member[:insert], relationship, mapping)
-          "#{template[:indent]}#{token} #{args.map { |arg| encode(arg) }.join(', ')}#{template[:newline]}"
+          "#{template[:indent]}#{token} #{args.join(', ')}#{template[:newline]}"
         else
           raise Invalid, "Expected existing member index or insertion"
         end
@@ -417,18 +417,44 @@ module Crucible
        newline: style ? style[:newline] : (bytes.include?("\r\n") ? "\r\n" : "\n")}
     end
 
+    # Split keyword AST nodes from positional literals, retaining value offsets
+    # for source-preserving edits. Never evaluate keyword expressions.
+    def compact_bindings(values, mapping)
+      keyword_nodes = {}
+      if values.last.is_a?(Prism::KeywordHashNode)
+        values.last.elements.each do |entry|
+          raise Invalid, "Expected literal keyword argument" unless entry.is_a?(Prism::AssocNode)
+          key = literal(entry.key)
+          unless mapping.fetch(:keywords, []).include?(key) && !keyword_nodes.key?(key)
+            raise Invalid, "Unknown or duplicate compact keyword #{key.inspect}"
+          end
+          keyword_nodes[key] = entry.value
+        end
+        values = values[0...-1]
+      end
+      unless values.size == mapping[:paths].size
+        raise Invalid, "Invalid compact positional arguments"
+      end
+      mapping[:paths].zip(values) + keyword_nodes.map { |key, node| [[:attributes, key], node] }
+    end
+
     def compact_arguments(value, relationship, mapping)
       workspace.entries_for([value], relationship)
+      keywords = mapping.fetch(:keywords, [])
       if mapping[:attributed]
         attributes = value.fetch(:attributes, {})
-        represented = mapping[:paths].filter_map { |path| path.last if path.first == :attributes }
-        unless attributes.keys.sort == represented.sort
+        positional = mapping[:paths].filter_map { |path| path.last if path.first == :attributes }
+        unless (positional - attributes.keys).empty? && (attributes.keys - positional - keywords).empty?
           raise Invalid, "Compact token cannot express the supplied attributes"
         end
       end
-      mapping[:paths].map do |path|
-        path.empty? ? value : value.dig(*path)
+      positional_arguments = mapping[:paths].map do |path|
+        encode(path.empty? ? value : value.dig(*path))
       end
+      keyword_arguments = keywords.filter_map do |key|
+        "#{key}: #{encode(attributes[key])}" if attributes.key?(key)
+      end
+      positional_arguments + keyword_arguments
     end
 
     def index_literal(node, address)

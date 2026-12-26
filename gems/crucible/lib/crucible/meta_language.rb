@@ -927,6 +927,19 @@ module Crucible
         required true
         variadic false
       end
+      declaration :entry_keyword do
+        scope :entry
+        token :keyword
+      end
+      argument :entry_keyword_positional_name do
+        declaration :entry_keyword
+        token :name
+        placement :positional
+        format :symbol
+        position 0
+        required true
+        variadic false
+      end
       declaration :affordances_register do
         scope :affordances
         token :register
