@@ -19,6 +19,7 @@ class ProjectsController < ApplicationController
 
   def show
     @project = Project.find(params[:id])
+    @head_revision = @project.head_revision
     render "workbenches/show"
   end
 

@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",
-    "@ruby/wasm-wasi": "2.10.1"
+    "@ruby/wasm-wasi": "2.10.1",
+    "esbuild": "0.25.12"
   }
 }

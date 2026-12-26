@@ -1,4 +1,5 @@
 <% content_for :title, "Crucible — #{@project.name}" %>
+<% content_for :head do %><meta name="turbo-cache-control" content="no-cache"><% end %>
 <section class="crucible-workbench"
   data-controller="workbench"
   <% carbn_version_file = Rails.root.join("public/carbn/version") %>
@@ -28,6 +29,8 @@
     <% end %>
   <% end %>
   <%= render RetroUI::Rails::AlertComponent.new(html_options: {class: "cw-status", aria: {live: "polite"}, data: {workbench_target: "status"}}) do %>Loading workbench…<% end %>
+  <% if flash[:alert] %><p role="alert" class="cw-error"><%= flash[:alert] %></p><% end %>
+  <%= render "workbenches/overlay_prompt" %>
   <div class="cw-actions" data-workbench-target="viewSelector"></div>
   <div class="cw-grid">
     <%= render RetroUI::Rails::TabsComponent.new(default_value: "records") do %>
@@ -37,6 +40,7 @@
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "categories", text: "Classifications", active: false, html_options: {id: "cw-trigger-categories", aria: {controls: "cw-tab-categories"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "dependencies", text: "Analysis", active: false, html_options: {id: "cw-trigger-dependencies", aria: {controls: "cw-tab-dependencies"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "meta", text: "Meta-DSL", active: false, html_options: {id: "cw-trigger-meta", aria: {controls: "cw-tab-meta"}}) %>
+        <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "external", text: "Dependencies", active: false, html_options: {id: "cw-trigger-external", aria: {controls: "cw-tab-external"}}) %>
         <%= render RetroUI::Rails::TabsTriggerComponent.new(value: "source", text: "DSL source", active: false, html_options: {id: "cw-trigger-source", aria: {controls: "cw-tab-source"}}) %>
       <% end %>
     <%= render RetroUI::Rails::TabsContentComponent.new(value: "records", active: true, html_options: {id: "cw-tab-records", aria: {labelledby: "cw-trigger-records"}, class: "cw-tab-content"}) do %>
@@ -101,6 +105,9 @@
           <div class="cw-content" data-workbench-target="metaSummary"></div>
         <% end %>
       </div>
+    <% end %>
+    <%= render RetroUI::Rails::TabsContentComponent.new(value: "external", active: false, html_options: {id: "cw-tab-external", aria: {labelledby: "cw-trigger-external"}, class: "cw-tab-content"}) do %>
+      <%= render "workbenches/dependencies" %>
     <% end %>
     <%= render RetroUI::Rails::TabsContentComponent.new(value: "source", active: false, html_options: {id: "cw-tab-source", aria: {labelledby: "cw-trigger-source"}, class: "cw-tab-content"}) do %>
       <div class="cw-tab-grid">

@@ -64,6 +64,8 @@ all prior projects and revision history, then creates this example as a
 validated revision in one transaction. It is irreversible. Running
 `db:seed` on an empty database creates the example without deleting anything. See [browser workbench](docs/browser-workbench.md) for persistence, transport and verification commands.
 
+See [dynamic dependency overlays](docs/dependency-overlays.md) for project-specific Ruby gems, on-demand builds and explicit isolated runtime approval.
+
 See [native DSL imports](docs/native-imports.md) for the pinned Fairlanes and Vectorburn projects and partial source-preserving editors.
 
 See [authored workspace contracts](docs/meta-source.md) for the Meta-DSL editor and atomic contract/source revision model.

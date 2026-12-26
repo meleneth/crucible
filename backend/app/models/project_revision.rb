@@ -4,6 +4,7 @@ require "digest"
 
 class ProjectRevision < ApplicationRecord
   belongs_to :project, inverse_of: :revisions
+  belongs_to :dependency_overlay, optional: true
   validates :number, numericality: {only_integer: true, greater_than: 0}
   validates :source_digest, format: {with: /\A[0-9a-f]{64}\z/}
   validates :meta_digest, format: {with: /\A[0-9a-f]{64}\z/}

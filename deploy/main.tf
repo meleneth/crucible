@@ -34,6 +34,7 @@ module "crucible" {
     PGHOST              = "postgres"
     REDIS_URL           = "redis://redis:6379/0"
     SOLID_QUEUE_IN_PUMA = "true"
+    OVERLAY_BUILDER_HOST = "overlay-builder"
   }
 
   secret_env = {

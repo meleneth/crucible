@@ -39,10 +39,10 @@ class ProjectWorkspace
     end
   end
 
-  def self.append!(project, number, candidate)
+  def self.append!(project, number, candidate, overlay: nil)
     project.revisions.create!(number: number, source: candidate.fetch(:source),
       source_digest: candidate.fetch(:revision), meta_source: candidate.fetch(:meta_source),
-      meta_digest: candidate.fetch(:meta_revision), seeds: normalize_seeds(candidate.fetch(:seeds)))
+      meta_digest: candidate.fetch(:meta_revision), seeds: normalize_seeds(candidate.fetch(:seeds)), dependency_overlay: overlay)
   end
 
   def self.normalize_seeds(seeds)
@@ -85,7 +85,13 @@ class ProjectWorkspace
     check_head!(@project.head_revision, expected_revision_id)
     selected = @project.revisions.find(revision_id)
     candidate = validated_candidate(selected)
-    commit(candidate, expected_revision_id)
+    commit(candidate, expected_revision_id, overlay: selected.dependency_overlay)
+  end
+
+  def set_dependency_overlay(overlay, expected_revision_id:)
+    base = @project.head_revision
+    check_head!(base, expected_revision_id)
+    commit(validated_candidate(base), expected_revision_id, overlay: overlay)
   end
 
   private
@@ -106,16 +112,17 @@ class ProjectWorkspace
     raise Conflict.new(current) unless expected.is_a?(String) && expected == current.id
   end
 
-  def commit(candidate, expected)
+  def commit(candidate, expected, overlay: :preserve)
     @project.with_lock do
       current = @project.head_revision
       check_head!(current, expected)
+      overlay = current.dependency_overlay if overlay == :preserve
       # Compare bytes as well as digest; seed-only edits are real revisions.
       seeds = self.class.normalize_seeds(candidate.fetch(:seeds))
-      if current.source == candidate.fetch(:source) && current.meta_source == candidate.fetch(:meta_source) && current.seeds == seeds
+      if current.source == candidate.fetch(:source) && current.meta_source == candidate.fetch(:meta_source) && current.seeds == seeds && current.dependency_overlay_id == overlay&.id
         envelope(current, candidate)
       else
-        revision = self.class.append!(@project, current.number + 1, candidate)
+        revision = self.class.append!(@project, current.number + 1, candidate, overlay: overlay)
         @project.touch
         envelope(revision, candidate)
       end
@@ -123,6 +130,6 @@ class ProjectWorkspace
   end
 
   def envelope(revision, candidate)
-    candidate.merge(project_id: @project.id, revision_id: revision.id, revision_number: revision.number)
+    candidate.merge(project_id: @project.id, revision_id: revision.id, revision_number: revision.number, dependency_overlay: revision.dependency_overlay&.descriptor)
   end
 end

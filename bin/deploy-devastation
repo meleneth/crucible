@@ -10,6 +10,7 @@ context=kind-devastation
 host=crucible.deva.station
 revision=$(git rev-parse HEAD)
 image="registry.deva.station/meleneth/crucible:$revision"
+overlay_image="registry.deva.station/meleneth/crucible-overlay:$revision"
 ops=${CLUSTER_OPS:-../cluster-ops}
 module_revision=c24b76377a5f07c349356648c041d272420db25c
 k=(kubectl --kubeconfig "$HOME/.kube/config" --context "$context")
@@ -30,6 +31,8 @@ terraform -chdir=deploy validate
 
 docker build -f backend/Dockerfile -t "$image" .
 docker push "$image"
+docker build -f backend/overlay_builder/Dockerfile -t "$overlay_image" .
+docker push "$overlay_image"
 
 "${k[@]}" create namespace crucible --dry-run=client -o yaml | "${k[@]}" apply -f -
 if [[ -z "$("${app[@]}" get secret crucible-runtime --ignore-not-found -o name)" ]]; then
@@ -45,6 +48,8 @@ if [[ -z "$("${app[@]}" get secret crucible-runtime --ignore-not-found -o name)"
   } | "${app[@]}" create secret generic crucible-runtime --from-env-file=/dev/stdin
 fi
 "${app[@]}" apply -f deploy/data.yaml
+sed "s|OVERLAY_IMAGE|$overlay_image|g" deploy/overlay.yaml | "${app[@]}" apply -f -
+"${app[@]}" rollout status deployment/overlay-builder --timeout=180s
 for service in postgres redis; do
   "${app[@]}" rollout status deployment/"$service" --timeout=180s
 done

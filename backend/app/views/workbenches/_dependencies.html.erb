@@ -1,0 +1,50 @@
+<% overlay = @head_revision.dependency_overlay %>
+<%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel"}) do %>
+  <header class="cw-panel-head"><h2>External Ruby dependencies</h2></header>
+  <p role="alert"><strong>Warning: external code is executable.</strong> Building can execute gemspecs on the isolated builder. Loading runs Ruby code in a disposable browser guest. Only add repositories or gems you trust.</p>
+  <%= form_with url: project_dependencies_path(@project), scope: :dependency, method: :post, local: true, data: {turbo: false, action: "submit->workbench#guardDependencyChange"}, html: {class: "cw-content"} do |form| %>
+    <%= hidden_field_tag :expected_revision_id, @head_revision.id %>
+    <%= form.label :url, "GitHub repository URL" %>
+    <%= form.url_field :url, placeholder: "https://github.com/owner/gem", maxlength: 200 %>
+    <%= form.label :name, "Gem name (inferred from URL, or enter a RubyGems name)" %>
+    <%= form.text_field :name, maxlength: 80 %>
+    <%= form.label :ref, "Git ref (optional; default branch if blank)" %>
+    <%= form.text_field :ref, maxlength: 128 %>
+    <%= form.label :version, "RubyGems version constraint (optional)" %>
+    <%= form.text_field :version, maxlength: 100 %>
+    <%= form.label :require, "Require on startup (optional; otherwise require from DSL)" %>
+    <%= form.text_field :require, maxlength: 128 %>
+    <%= render RetroUI::Rails::ButtonComponent.new(label: "Add dependency & build", variant: :default, html_options: {type: "submit", class: "cw-button cw-primary"}) %>
+  <% end %>
+  <% if overlay %>
+    <h3>Installed dependencies</h3>
+    <p>Overlay <code><%= overlay.digest %></code></p>
+    <% overlay.manifest.each do |dependency| %>
+      <div class="cw-actions">
+        <span><strong><%= dependency.fetch("name") %></strong> — <%= dependency["url"].presence || "RubyGems #{dependency['version']}" %></span>
+        <%= form_with url: project_dependency_path(@project, dependency.fetch("name")), method: :delete, local: true, data: {turbo: false, action: "submit->workbench#guardDependencyChange"} do %>
+          <%= hidden_field_tag :expected_revision_id, @head_revision.id %>
+          <%= render RetroUI::Rails::ButtonComponent.new(label: "Remove", variant: :outline, size: :sm, html_options: {type: "submit", class: "cw-button"}) %>
+        <% end %>
+      </div>
+    <% end %>
+    <%= form_with url: project_refresh_dependencies_path(@project), method: :post, local: true, data: {turbo: false, action: "submit->workbench#guardDependencyChange"} do %>
+      <%= hidden_field_tag :expected_revision_id, @head_revision.id %>
+      <%= render RetroUI::Rails::ButtonComponent.new(label: "Refresh dependencies", variant: :outline, html_options: {type: "submit", class: "cw-button"}) %>
+    <% end %>
+    <details><summary>Resolved sources and versions</summary>
+      <ul><% overlay.resolved.each do |dependency| %>
+        <li><%= dependency["name"] %> <%= dependency["version"] %> — <code><%= dependency["url"] %></code> <%= dependency["commit"] %></li>
+      <% end %></ul>
+    </details>
+    <h3>Project Ruby runtime</h3>
+    <p data-overlay-status role="status">External code has not been loaded.</p>
+    <div class="cw-actions">
+      <%= render RetroUI::Rails::ButtonComponent.new(label: "Review & load", variant: :outline, html_options: {type: "button", class: "cw-button", data: {action: "workbench#reviewOverlay"}}) %>
+      <%= render RetroUI::Rails::ButtonComponent.new(label: "Run current DSL", variant: :default, html_options: {type: "button", class: "cw-button", hidden: true, data: {overlay_run: "", action: "workbench#runOverlay"}}) %>
+    </div>
+    <pre data-overlay-output class="cw-table-scroll" aria-live="polite"></pre>
+  <% else %>
+    <p>No external dependencies. The static Prism workbench is available without executing project Ruby.</p>
+  <% end %>
+<% end %>

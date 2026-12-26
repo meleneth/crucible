@@ -1,3 +1,4 @@
+import {buildSync} from "esbuild"
 import {createHash} from "node:crypto"
 import {readFileSync, readdirSync, mkdirSync, mkdtempSync, writeFileSync, cpSync, renameSync, rmSync, existsSync} from "node:fs"
 import {join, resolve, relative} from "node:path"
@@ -34,7 +35,7 @@ const filesJSON = JSON.stringify(files)
 const versionsJSON = JSON.stringify(expected)
 const hash = createHash("sha256")
 for (const value of [filesJSON, versionsJSON, readFileSync(wasmFile), readFileSync(join(frontend, "package-lock.json")),
-  ...["runtime.js", "vm.js", "worker.js"].map(name => readFileSync(join(frontend, name)))]) hash.update(value)
+  ...["runtime.js", "vm.js", "worker.js", "overlay_runtime.js", "overlay_worker.js", "package.mjs"].map(name => readFileSync(join(frontend, name)))]) hash.update(value)
 const version = hash.digest("hex").slice(0, 24)
 const root = join(backend, "public/carbn")
 mkdirSync(root, {recursive: true})
@@ -45,7 +46,9 @@ if (!existsSync(out)) {
     mkdirSync(join(staging, "vendor"), {recursive:true})
     cpSync(join(frontend, "node_modules/@ruby/wasm-wasi/dist/esm"), join(staging, "vendor/ruby-wasm-wasi"), {recursive:true})
     cpSync(join(frontend, "node_modules/@bjorn3/browser_wasi_shim/dist"), join(staging, "vendor/wasi"), {recursive:true})
-    for (const name of ["runtime.js", "vm.js", "worker.js"]) cpSync(join(frontend, name), join(staging, name))
+    for (const name of ["runtime.js", "vm.js", "worker.js", "overlay_runtime.js", "overlay_worker.js"]) cpSync(join(frontend, name), join(staging, name))
+    buildSync({entryPoints: [join(staging, "overlay_worker.js")], bundle: true, platform: "browser", format: "iife", outfile: join(staging, "overlay_worker.bundle.js")})
+    rmSync(join(staging, "overlay_worker.js"))
     cpSync(wasmFile, join(staging, "ruby.wasm"))
     writeFileSync(join(staging, "files.json"), filesJSON)
     writeFileSync(join(staging, "versions.json"), versionsJSON)

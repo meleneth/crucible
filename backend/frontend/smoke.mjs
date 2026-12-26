@@ -128,3 +128,29 @@ if (process.argv[3]) {
   }
   console.log("Native/WASM projection parity passed: " + fixtures.length + " cases")
 }
+
+// Verify a dependency can be activated from a project-only filesystem on the
+// exact shipped VM, without repacking or replacing the WASM binary.
+const expectedRuntime = JSON.parse(await readFile(resolve(directory, "versions.json"), "utf8"))
+const guestWasm = await readFile(resolve(directory, "ruby.wasm"))
+const base64 = source => Buffer.from(source).toString("base64")
+const guestOverlay = {
+  format: 1, ruby: expectedRuntime.ruby,
+  manifest: [{name:"overlayfixture", url:"", ref:"", version:"1.0.0", require:"overlayfixture"}],
+  resolved: [{name:"overlayfixture", version:"1.0.0", url:"https://rubygems.org/gems/overlayfixture/versions/1.0.0"}],
+  files: {
+    "gems/overlayfixture-1.0.0/lib/overlayfixture.rb": base64("module OverlayFixture; def self.value = 42; end"),
+    "specifications/overlayfixture-1.0.0.gemspec": base64('Gem::Specification.new do |s|; s.name="overlayfixture"; s.version="1.0.0"; s.summary="Smoke"; s.authors=["Crucible"]; s.files=["lib/overlayfixture.rb"]; s.require_paths=["lib"]; end')
+  }
+}
+const messages = []
+globalThis.self = {postMessage: message => messages.push(message)}
+try {
+  await import(pathToFileURL(resolve(directory, "overlay_worker.bundle.js")))
+  await self.onmessage({data:{type:"initialize", wasm: guestWasm, overlay:guestOverlay}})
+  assert.equal(messages[0].type, "ready", messages[0].error)
+  await self.onmessage({data:{type:"run", source:"puts OverlayFixture.value; OverlayFixture.value + 1"}})
+  assert.deepEqual(messages[1], {type:"result", result:{ok:true, output:"42\n", result:"43"}})
+  assert.equal(session.preview({source:"require 'overlayfixture'", seeds:[]}).ok, false)
+  console.log("Project-only WASM dependency overlay smoke passed")
+} finally { delete globalThis.self }

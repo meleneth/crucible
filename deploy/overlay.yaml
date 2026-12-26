@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: overlay-builder
+spec:
+  selector: {app: overlay-builder}
+  ports:
+    - port: 7431
+      targetPort: 7431
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: overlay-builder
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: overlay-builder}
+  template:
+    metadata:
+      labels: {app: overlay-builder}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: builder
+          image: OVERLAY_IMAGE
+          env:
+            - name: OVERLAY_LISTEN_TCP
+              value: "1"
+          ports:
+            - containerPort: 7431
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+              ephemeral-storage: 384Mi
+          volumeMounts:
+            - name: temporary
+              mountPath: /tmp
+          readinessProbe:
+            tcpSocket:
+              port: 7431
+      volumes:
+        - name: temporary
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: isolate-overlay-builder
+spec:
+  podSelector:
+    matchLabels: {app: overlay-builder}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 7431
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 127.0.0.0/8, 100.64.0.0/10]
+      ports:
+        - protocol: TCP
+          port: 443

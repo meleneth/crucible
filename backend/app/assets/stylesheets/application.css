@@ -199,3 +199,19 @@ a.cw-button { text-decoration: none; }
 [data-coverage="present"] { background: color-mix(in srgb, var(--primary) 14%, transparent); }
 [data-coverage="missing"], [data-coverage="unexpected"] { background: color-mix(in srgb, var(--destructive) 18%, transparent); }
 [data-coverage="not_applicable"], [data-coverage="unspecified"] { color: var(--muted-foreground); }
+
+/* External execution approval is intentionally prominent and modal. */
+dialog[data-overlay-dialog] {
+  max-width: min(48rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  border: 3px solid currentColor;
+  padding: 1.5rem;
+  margin: auto;
+  color: var(--cw-text);
+  background: var(--cw-bg);
+}
+dialog[data-overlay-dialog]::backdrop { background: color-mix(in srgb, black 65%, transparent); }
+dialog[data-overlay-dialog] code { overflow-wrap: anywhere; }
+dialog[data-overlay-dialog] h2 { font-size: 1.5rem; font-weight: 800; }
+[data-overlay-output] { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; }

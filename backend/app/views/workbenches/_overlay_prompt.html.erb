@@ -1,0 +1,19 @@
+<% if (overlay = @head_revision.dependency_overlay) %>
+  <dialog data-overlay-dialog
+    data-artifact-url="<%= project_dependency_artifact_path(@project, @head_revision.id, overlay.digest) %>"
+    data-overlay-descriptor="<%= overlay.descriptor.to_json %>">
+    <h2>Warning: external executable Ruby code</h2>
+    <p>This project contains dependencies that can execute arbitrary Ruby. Approve this exact artifact every time the project opens. The editor can be used without loading it.</p>
+    <p>Ruby <%= overlay.ruby_version %> · SHA-256 <code><%= overlay.digest %></code></p>
+    <ul>
+      <% overlay.resolved.each do |dependency| %>
+        <li><strong><%= dependency["name"] %> <%= dependency["version"] %></strong><br><code><%= dependency["url"] %></code><br><%= dependency["commit"] %></li>
+      <% end %>
+    </ul>
+    <p data-overlay-prompt-status role="status"></p>
+    <div class="cw-actions">
+      <%= render RetroUI::Rails::ButtonComponent.new(label: "Static editor only", variant: :outline, html_options: {type: "button", class: "cw-button", data: {action: "workbench#declineOverlay"}}) %>
+      <%= render RetroUI::Rails::ButtonComponent.new(label: "Load & execute", variant: :default, html_options: {type: "button", class: "cw-button cw-primary", data: {action: "workbench#loadOverlay", overlay_load: ""}}) %>
+    </div>
+  </dialog>
+<% end %>

@@ -19,6 +19,10 @@ Rails.application.routes.draw do
       get :source
       get :meta_source
     end
+    post "dependencies", to: "project_dependencies#create", as: :dependencies
+    post "dependencies/refresh", to: "project_dependencies#refresh", as: :refresh_dependencies
+    delete "dependencies/:name", to: "project_dependencies#destroy", as: :dependency, constraints: {name: /[a-zA-Z0-9_.-]+/}, format: false
+    get "dependencies/:revision_id/:digest", to: "project_dependencies#artifact", as: :dependency_artifact
     resources :revisions, controller: "project_revisions", only: %i[index show] do
       post :restore, on: :member
     end
