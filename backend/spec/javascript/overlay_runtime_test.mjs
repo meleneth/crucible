@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import {createHash} from "node:crypto"
 import {gzipSync} from "node:zlib"
 import {readFileSync} from "node:fs"
-import {decodeOverlay} from "../../frontend/overlay_runtime.js"
+import {decodeOverlay,svgArtifact} from "../../frontend/overlay_runtime.js"
 const payload = {format:1, ruby:"4.0.10", manifest:[], resolved:[], files:{"gems/test/lib/test.rb":"Zm9v"}}
 const artifact = () => {
   const bytes = gzipSync(JSON.stringify(payload))
@@ -26,4 +26,16 @@ test("guest is separate from the trusted worker and has deny-network CSP", () =>
   assert.match(source,/worker-src blob:/)
   assert.doesNotMatch(source,/allow-same-origin/)
   assert.match(source,/new MessageChannel/)
+})
+
+test("guest SVG preview is bounded and used only as an image", () => {
+  const data = '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+  assert.deepEqual(svgArtifact({type:"image/svg+xml",data}),{type:"image/svg+xml",data})
+  assert.equal(svgArtifact({type:"text/html",data}),null)
+  assert.equal(svgArtifact({type:"image/svg+xml",data:"<script>bad()</script>"}),null)
+  assert.equal(svgArtifact({type:"image/svg+xml",data:"<svg>"+"a".repeat(2*1024*1024)}),null)
+  const source = readFileSync(new URL("../../app/javascript/controllers/workbench_controller.js",import.meta.url),"utf8")
+  assert.match(source,/URL.createObjectURL\(new Blob/)
+  assert.match(source,/preview.src = this.svgUrl/)
+  assert.match(source,/URL.revokeObjectURL/)
 })

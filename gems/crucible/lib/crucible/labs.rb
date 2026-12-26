@@ -19,7 +19,9 @@ module Crucible
       "fairlanes_content" => {name: "Fairlanes — Content and balance", commit: "08ec058160401f4510525ca4076eeacef677d332", path: "scripts/fairlanes_content_declarations.rb"},
       "fairlanes_story" => {name: "Fairlanes — Story", commit: "08ec058160401f4510525ca4076eeacef677d332", path: "scripts/fairlanes_story_declarations.rb"},
       "vectorburn_level" => {name: "Vectorburn — Level design", commit: "0b6201036e45cd029e8ad2b738c4f879b7ae6399", path: "levels/intro.rb"},
-      "vectorburn_weapons" => {name: "Vectorburn — Weapon balance", commit: "0b6201036e45cd029e8ad2b738c4f879b7ae6399", path: "weapons/special.rb"}
+      "vectorburn_weapons" => {name: "Vectorburn — Weapon balance", commit: "0b6201036e45cd029e8ad2b738c4f879b7ae6399", path: "weapons/special.rb"},
+      "abstract_motifs" => {name: "Abstract Motifs — Organism design", commit: "c5b76d2b39559a213c3e16e032415c7908c6f7db", path: "examples/organism.rb",
+        dependency: {name: "abstract_motifs", url: "https://github.com/meleneth/abstract_motifs.git", ref: "c5b76d2b39559a213c3e16e032415c7908c6f7db", require: "abstract_motifs"}}
     })
 
     def self.native_import(starter)

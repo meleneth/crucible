@@ -57,17 +57,31 @@ export default class extends Controller {
     if (this.view.dirty && !window.confirm("Dependency changes reload the saved project. Discard unsaved edits?")) event.preventDefault()
     else if (!window.confirm("Build dependencies? Git gemspecs can execute code in the isolated builder.")) event.preventDefault()
   }
+  showDependencies() { document.getElementById("cw-trigger-external")?.click() }
   overlayStatus(message) {
-    const target = this.element.querySelector("[data-overlay-status]")
-    if (target) target.textContent = message
+    for (const target of this.element.querySelectorAll("[data-overlay-status], [data-overlay-preview-status]")) target.textContent = message
+  }
+  clearSvg() {
+    if (this.svgUrl) URL.revokeObjectURL(this.svgUrl)
+    this.svgUrl = null
+    const preview = this.element.querySelector("[data-overlay-preview]")
+    if (preview) { preview.hidden = true; preview.removeAttribute("src") }
+  }
+  showSvg(artifact) {
+    this.clearSvg()
+    const preview = this.element.querySelector("[data-overlay-preview]")
+    if (!preview || !artifact || artifact.type !== "image/svg+xml") return
+    this.svgUrl = URL.createObjectURL(new Blob([artifact.data], {type:"image/svg+xml"}))
+    preview.src = this.svgUrl
+    preview.hidden = false
   }
   stopOverlay() {
     this.overlayAbort?.abort()
     this.overlayGuest?.close()
     this.overlayAbort = null
     this.overlayGuest = null
-    const run = this.element.querySelector("[data-overlay-run]")
-    if (run) run.hidden = true
+    this.clearSvg()
+    for (const run of this.element.querySelectorAll("[data-overlay-run], [data-overlay-render]")) run.hidden = true
   }
   reviewOverlay() {
     if (!this.overlayDialog || this.overlayDialog.open) return
@@ -100,7 +114,7 @@ export default class extends Controller {
       this.overlayGuest = guest
       this.overlayDialog.close()
       this.overlayStatus("External dependencies loaded in the isolated guest.")
-      this.element.querySelector("[data-overlay-run]").hidden = false
+      for (const run of this.element.querySelectorAll("[data-overlay-run], [data-overlay-render]")) run.hidden = false
       await this.runOverlay()
     } catch (error) {
       if (!abort.signal.aborted) {
@@ -112,19 +126,20 @@ export default class extends Controller {
   }
   async runOverlay() {
     if (!this.overlayGuest || !this.view.data) return
-    const button = this.element.querySelector("[data-overlay-run]")
+    const buttons = this.element.querySelectorAll("[data-overlay-run], [data-overlay-render]")
     const output = this.element.querySelector("[data-overlay-output]")
-    button.disabled = true
+    for (const button of buttons) button.disabled = true
     this.overlayStatus("Executing current DSL in isolated Ruby…")
     try {
       const result = await this.overlayGuest.run(this.view.targets.source.value)
       output.textContent = [result.output, result.ok ? result.result : result.error].filter(Boolean).join("\n")
+      this.showSvg(result.ok ? result.artifact : null)
       this.overlayStatus(result.ok ? "Project Ruby completed." : "Project Ruby reported an error.")
     } catch (error) {
       output.textContent = error.message || String(error)
       this.overlayStatus("Guest execution stopped; review and load to retry.")
       this.stopOverlay()
-    } finally { button.disabled = false }
+    } finally { for (const button of buttons) button.disabled = false }
   }
   apply() { this.view.apply() }
   discard() { this.view.discard() }

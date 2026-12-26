@@ -60,3 +60,7 @@ Use the existing deploy/build workflow once after upgrading Crucible. Thereafter
 adding dependencies, refreshing, and executing projects requires no image builds.
 The existing WASM build smoke now tests a real project gem in the guest using the
 exact shipped binary.
+
+## Rendering SVG artifacts
+
+A project DSL may return an SVG string or an object responding to `svg`. The isolated guest extracts at most 2 MiB of SVG and returns it as an image artifact. The workbench displays it via a revocable blob URL on an image element, never as inline document markup. The renderer requires the normal dependency approval for each project load.

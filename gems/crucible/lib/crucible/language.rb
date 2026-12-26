@@ -147,7 +147,8 @@ module Crucible
                       record_receiver: nil, positions: [])
       definition = @domain.definition(type)
       unless %i[keywords block].include?(form) && %i[argument parent ordinal singleton].include?(identity) &&
-             [type, token, within].compact.all? { |name| name.is_a?(Symbol) } &&
+             [type, token].all? { |name| name.is_a?(Symbol) } &&
+             (within.nil? || within.is_a?(Symbol) || (within.is_a?(Array) && within.size.between?(1, 8) && within.all? { |name| name.is_a?(Symbol) })) &&
              (receiver.nil? || (within && receiver.is_a?(String))) &&
              (identity != :parent || within) &&
              (record_receiver.nil? || record_receiver.is_a?(String)) &&
@@ -164,11 +165,12 @@ module Crucible
       native_records[type][:positions] = positions unless positions.empty?
     end
 
-    def native_field(type, field, view: :tree, repeated: false, samples: [])
+    def native_field(type, field, view: :tree, repeated: false, samples: [], calls: [])
       @domain.definition(type)
       unless field.is_a?(Symbol) && %i[tree weights dialogue path formula].include?(view) &&
              [true, false].include?(repeated) && (!repeated || view != :formula) &&
-             samples.is_a?(Array) && samples.size <= 128
+             samples.is_a?(Array) && samples.size <= 128 && calls.is_a?(Array) && calls.size <= 8 &&
+             calls.uniq == calls && calls.all? { |name| name.is_a?(Symbol) } && (calls.empty? || view == :tree)
         raise Invalid, "Invalid native field binding"
       end
       if view == :formula
@@ -184,6 +186,7 @@ module Crucible
       key = [type, field]
       raise Invalid, "Duplicate native field #{key.inspect}" if native_fields.key?(key)
       native_fields[key] = {view: view, repeated: repeated, samples: samples}
+      native_fields[key][:calls] = calls unless calls.empty?
     end
 
     def native_analysis(name, kind:, records:, fields:, unit: "", samples: [], defaults: {})

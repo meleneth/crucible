@@ -215,3 +215,6 @@ dialog[data-overlay-dialog]::backdrop { background: color-mix(in srgb, black 65%
 dialog[data-overlay-dialog] code { overflow-wrap: anywhere; }
 dialog[data-overlay-dialog] h2 { font-size: 1.5rem; font-weight: 800; }
 [data-overlay-output] { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; }
+
+[data-overlay-preview] { display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; }
+[data-overlay-preview][hidden] { display: none; }

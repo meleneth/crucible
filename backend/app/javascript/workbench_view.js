@@ -1562,7 +1562,7 @@ export class WorkbenchView {
       return
     }
     const group = html("details"); group.open = true
-    group.append(html("summary", label + " (" + (node.children || node.entries || []).length + ")"))
+    group.append(html("summary", label + (node.kind === "range" ? (node.exclusive ? " (exclusive range)" : " (range)") : node.kind === "call" ? " (" + node.name + ")" : " (" + (node.children || node.entries || []).length + ")")))
     const children = html("div"); children.style.paddingLeft = "12px"
     if (node.collection) {
       const details = html("details")
@@ -1572,7 +1572,8 @@ export class WorkbenchView {
       this.renderNativeEdit(details, field, node.collection.path, input, "Ruby literal collection", "Apply")
       children.append(details)
     }
-    if (node.kind === "list") (node.children || []).forEach((child, i) => this.renderNativeTree(children, field, child, "#" + (i + 1)))
+    if (node.kind === "range") (node.children || []).forEach((child, i) => this.renderNativeTree(children, field, child, i === 0 ? "From" : "To"))
+    if (node.kind === "list" || node.kind === "call") (node.children || []).forEach((child, i) => this.renderNativeTree(children, field, child, "#" + (i + 1)))
     if (node.kind === "map") (node.entries || []).forEach(entry => this.renderNativeTree(children, field, entry.child, entry.key))
     group.append(children); el.append(group)
   }

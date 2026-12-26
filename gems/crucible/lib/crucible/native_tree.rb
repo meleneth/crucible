@@ -14,8 +14,9 @@ module Crucible
 
     attr_reader :slots, :tree, :value, :complete
 
-    def initialize(source, node, repeated: false)
+    def initialize(source, node, repeated: false, calls: [])
       @source = source
+      @calls = calls
       @slots = {}
       @count = 0
       @complete = true
@@ -95,6 +96,22 @@ module Crucible
           value[key] = v
         end
         tree = {kind: :map, entries: children}
+      when Prism::RangeNode
+        if node.left && node.right && scalar(node.left) && scalar(node.right) &&
+           [node.left, node.right].all? { |endpoint| %i[integer decimal].include?(scalar(endpoint).first) }
+          children = [node.left, node.right].each_with_index.map { |child, i| build(child, path + [i], depth + 1) }
+          return [{kind: :range, exclusive: node.exclude_end?, children: children.map(&:first)}, Range.new(*children.map(&:last), node.exclude_end?)]
+        end
+        @complete = false
+        return [{kind: :opaque, source: snippet(node)}, nil]
+      when Prism::CallNode
+        if node.receiver.nil? && node.block.nil? && @calls.include?(node.name)
+          @complete = false # Never replace a computed expression as a literal collection.
+          children = (node.arguments&.arguments || []).each_with_index.map { |child, i| build(child, path + [i], depth + 1) }
+          return [{kind: :call, name: node.name, children: children.map(&:first)}, nil]
+        end
+        @complete = false
+        return [{kind: :opaque, source: snippet(node)}, nil]
       when Prism::NilNode
         return [{kind: :nil}, nil]
       else

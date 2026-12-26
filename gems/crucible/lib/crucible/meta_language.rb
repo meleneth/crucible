@@ -898,7 +898,7 @@ module Crucible
         declaration :grammar_native_record
         token :within
         placement :keyword
-        format :symbol
+        format :literal
         position 3
         required false
         variadic false
@@ -985,6 +985,15 @@ module Crucible
         placement :keyword
         format :literal
         position 4
+        required false
+        variadic false
+      end
+      argument :grammar_native_field_keyword_calls do
+        declaration :grammar_native_field
+        token :calls
+        placement :keyword
+        format :literal
+        position 5
         required false
         variadic false
       end

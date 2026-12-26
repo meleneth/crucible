@@ -151,6 +151,9 @@ try {
   assert.equal(messages[0].type, "ready", messages[0].error)
   await self.onmessage({data:{type:"run", source:"puts OverlayFixture.value; OverlayFixture.value + 1"}})
   assert.deepEqual(messages[1], {type:"result", result:{ok:true, output:"42\n", result:"43"}})
+  await self.onmessage({data:{type:"run", source:'%q{<svg xmlns="http://www.w3.org/2000/svg"></svg>}'}})
+  assert.equal(messages[2].result.artifact.type, "image/svg+xml")
+  assert.equal(messages[2].result.artifact.data, '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
   assert.equal(session.preview({source:"require 'overlayfixture'", seeds:[]}).ok, false)
   console.log("Project-only WASM dependency overlay smoke passed")
 } finally { delete globalThis.self }

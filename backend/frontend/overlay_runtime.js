@@ -43,6 +43,15 @@ export async function decodeOverlay(bytes, digest) {
   return data
 }
 
+// SVG is displayed only as an image resource. Do not insert guest markup into
+// the application's document, SVG DOM, iframe, object or embed.
+export function svgArtifact(artifact) {
+  if (artifact?.type !== "image/svg+xml" || typeof artifact.data !== "string" ||
+      new TextEncoder().encode(artifact.data).byteLength > 2 * 1024 * 1024 ||
+      !/^\s*<svg(?:\s|>)/.test(artifact.data)) return null
+  return {type: "image/svg+xml", data: artifact.data}
+}
+
 export async function bootOverlay({artifactUrl, digest, descriptor, signal}) {
   const [artifact, wasm, worker] = await Promise.all([
     fetch(artifactUrl, {credentials:"same-origin", signal}),
@@ -90,7 +99,8 @@ export async function bootOverlay({artifactUrl, digest, descriptor, signal}) {
       ok: data.result?.ok === true,
       output: typeof data.result?.output === "string" ? data.result.output.slice(0, 16000) : "",
       result: typeof data.result?.result === "string" ? data.result.result.slice(0, 16000) : "",
-      error: typeof data.result?.error === "string" ? data.result.error.slice(0, 4000) : ""
+      error: typeof data.result?.error === "string" ? data.result.error.slice(0, 4000) : "",
+      artifact: svgArtifact(data.result?.artifact)
     })
   }
   await wait("ready", () => {

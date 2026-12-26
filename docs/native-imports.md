@@ -14,6 +14,7 @@ The original source snapshots are pinned to the following upstream revisions:
 | Fairlanes — Story | same | `scripts/fairlanes_story_declarations.rb` |
 | Vectorburn — Level design | `meleneth/vectorburn@0b6201036e45cd029e8ad2b738c4f879b7ae6399` | `levels/intro.rb` |
 | Vectorburn — Weapon balance | same | `weapons/special.rb` |
+| Abstract Motifs — Organism design | `meleneth/abstract_motifs@c5b76d2b39559a213c3e16e032415c7908c6f7db` | `examples/organism.rb` |
 
 An additive migration creates these projects if their lab is absent; it does not
 reset Rovlem or overwrite existing native projects. The same starters appear in
@@ -94,3 +95,9 @@ Fairlanes' generated declarations and Vectorburn HUD DSL remain unimported.
 Hyperverse currently has no discovered Ruby game-design DSL: its sector and
 drone tuning lives in native C++. Leave its source of truth there until a real
 design-data extraction is agreed.
+
+## Abstract Motifs: procedural artwork
+
+The starter uses the upstream standalone organism expression, including the palette, style, motif hierarchy, radial zones, layers and colony. The meta-DSL maps nested immediate lexical scopes (e.g. `within: [:canvas, :motif, :layer]`) and exposes numeric range endpoints and arguments to explicitly named helper calls (e.g. `calls: [:radial]`). The trusted projection never invokes those helpers.
+
+The Dependencies tab suggests the pinned Abstract Motifs Git gem. Build the overlay, review the source URL and load the isolated runtime; then use **Render current DSL** to display the actual SVG returned by the DSL. Edits remain source-preserving and rendering is explicit.

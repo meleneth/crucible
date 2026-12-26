@@ -104,6 +104,19 @@ RSpec.describe "native Ruby DSL import" do
     expect(parsed.source).to eq(source)
   end
 
+  it "edits Abstract Motifs ranges and whitelisted radial arguments without evaluating them" do
+    contract, document = load_import("abstract_motifs")
+    expect(document.workspace.records[[:canvas, :canvas]][:width]).to eq(1408)
+    expect(document.workspace.records[[:rays, :rays_1]][:count]).to eq(27)
+    changed = document.edit_native_field([:rays, :rays_1], :from, path: [1, 0], input: "0.03")
+    expect(changed.source).to eq(document.source.sub("radial(:fringe, 0.02..0.14)", "radial(:fringe, 0.03..0.14)"))
+    scaled = document.edit_native_field([:colony, :colony_1], :scale, path: [0], input: "0.75")
+    expect(scaled.source).to eq(document.source.sub("scale: 0.73..0.85", "scale: 0.75..0.85"))
+    source = document.source + "\n3.times { Ornament.canvas(1, 1) { motif(:unconfigured) {} } }\n"
+    projected = Crucible::Source.new(contract.domain, source, grammar: contract.grammar)
+    expect(projected.workspace.records).to eq(document.workspace.records)
+  end
+
   it "leaves the canonical DSL's closed grammar intact" do
     contract = Crucible::MetaSource.new(Crucible::Labs.rovlem_skills_meta_source)
     expect { Crucible::Source.new(contract.domain, "raise 'no'", grammar: contract.grammar) }

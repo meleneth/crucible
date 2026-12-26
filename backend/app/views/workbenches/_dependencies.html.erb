@@ -1,19 +1,20 @@
 <% overlay = @head_revision.dependency_overlay %>
+<% suggested = overlay ? {} : (Crucible::Labs::NATIVE_IMPORTS.dig(@project.lab, :dependency) || {}) %>
 <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel"}) do %>
   <header class="cw-panel-head"><h2>External Ruby dependencies</h2></header>
   <p role="alert"><strong>Warning: external code is executable.</strong> Building can execute gemspecs on the isolated builder. Loading runs Ruby code in a disposable browser guest. Only add repositories or gems you trust.</p>
   <%= form_with url: project_dependencies_path(@project), scope: :dependency, method: :post, local: true, data: {turbo: false, action: "submit->workbench#guardDependencyChange"}, html: {class: "cw-content"} do |form| %>
     <%= hidden_field_tag :expected_revision_id, @head_revision.id %>
     <%= form.label :url, "GitHub repository URL" %>
-    <%= form.url_field :url, placeholder: "https://github.com/owner/gem", maxlength: 200 %>
+    <%= form.url_field :url, value: suggested[:url], placeholder: "https://github.com/owner/gem", maxlength: 200 %>
     <%= form.label :name, "Gem name (inferred from URL, or enter a RubyGems name)" %>
-    <%= form.text_field :name, maxlength: 80 %>
+    <%= form.text_field :name, value: suggested[:name], maxlength: 80 %>
     <%= form.label :ref, "Git ref (optional; default branch if blank)" %>
-    <%= form.text_field :ref, maxlength: 128 %>
+    <%= form.text_field :ref, value: suggested[:ref], maxlength: 128 %>
     <%= form.label :version, "RubyGems version constraint (optional)" %>
     <%= form.text_field :version, maxlength: 100 %>
     <%= form.label :require, "Require on startup (optional; otherwise require from DSL)" %>
-    <%= form.text_field :require, maxlength: 128 %>
+    <%= form.text_field :require, value: suggested[:require], maxlength: 128 %>
     <%= render RetroUI::Rails::ButtonComponent.new(label: "Add dependency & build", variant: :default, html_options: {type: "submit", class: "cw-button cw-primary"}) %>
   <% end %>
   <% if overlay %>

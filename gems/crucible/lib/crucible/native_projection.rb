@@ -53,14 +53,15 @@ module Crucible
     end
 
     def candidates(root, spec)
-      scopes = if spec[:within]
-        root.filter_map do |node|
-          next unless node.is_a?(Prism::CallNode) && node.name == spec[:within] &&
-            receiver_text(node) == spec[:receiver]
-          [statements(node.block), node]
+      scopes = [[root, nil]]
+      Array(spec[:within]).each_with_index do |token, depth|
+        receiver = depth.zero? ? spec[:receiver] : nil
+        scopes = scopes.flat_map do |nodes, _|
+          nodes.filter_map do |node|
+            next unless node.is_a?(Prism::CallNode) && node.name == token && receiver_text(node) == receiver
+            [statements(node.block), node]
+          end
         end
-      else
-        [[root, nil]]
       end
       scopes.flat_map do |nodes, parent|
         nodes.filter_map do |node|
@@ -110,7 +111,7 @@ module Crucible
           return false
         end
       end
-      tree = NativeTree.new(@source, node, repeated: binding[:repeated])
+      tree = NativeTree.new(@source, node, repeated: binding[:repeated], calls: binding.fetch(:calls, []))
       tree.slots.each { |path, slot| @slots[[key, name, path]] = slot }
       @fields << {id: key, field: name, view: view, tree: tree.tree,
         visual: tree.complete ? NativeAffordances.field(view, tree.value) : nil}

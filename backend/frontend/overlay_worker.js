@@ -70,7 +70,17 @@ export async function createGuest(wasm, overlay) {
         $stdout = output
         begin
           result = TOPLEVEL_BINDING.eval(Base64.strict_decode64(encoded).force_encoding("UTF-8"), "project.dsl.rb", 1)
-          JSON.generate({ok: true, output: output.string.byteslice(0, 16000).scrub, result: result.inspect.byteslice(0, 16000).scrub})
+          svg = result.respond_to?(:svg) ? result.svg : (result if result.is_a?(String) && result.lstrip.start_with?("<svg"))
+          artifact = nil
+          if svg
+            raise ArgumentError, "SVG result must be a string" unless svg.is_a?(String)
+            raise ArgumentError, "SVG result exceeds 2 MiB" if svg.bytesize > 2 * 1024 * 1024
+            artifact = {type: "image/svg+xml", data: svg}
+          end
+          response = {ok: true, output: output.string.byteslice(0, 16000).scrub,
+            result: artifact ? "SVG rendered" : result.inspect.byteslice(0, 16000).scrub}
+          response[:artifact] = artifact if artifact
+          JSON.generate(response)
         rescue Exception => error
           JSON.generate({ok: false, output: output.string.byteslice(0, 16000).scrub, error: "#{error.class}: #{error.message}".byteslice(0, 4000).scrub})
         ensure
