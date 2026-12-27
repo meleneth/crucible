@@ -20,6 +20,21 @@ RSpec.describe "Project dependency overlays" do
     expect { OverlayManifest.normalize([{"url" => "https://github.com/a/b", "ref" => "x;system('bad')"}]) }.to raise_error(OverlayManifest::Invalid)
   end
 
+  it "declares compound RubyGems requirements and pinned Git dependencies without loading them" do
+    rows = [
+      {"name" => "rack", "version" => ">= 3, < 4"},
+      {"url" => "https://github.com/meleneth/fixture", "ref" => "main", "require" => "fixture/core"}
+    ]
+    source = OverlayManifest.gemfile(rows)
+    expect(source).to eq(<<~GEMFILE)
+      source "https://rubygems.org"
+      gem "rack", ">= 3", "< 4"
+      gem "fixture", git: "https://github.com/meleneth/fixture.git", ref: "main"
+    GEMFILE
+    expect(GAST.parse(source).gems.map(&:name)).to eq(%w[rack fixture])
+    expect { OverlayManifest.gemfile([{"name" => "rack", "version" => "bad version"}]) }.to raise_error(OverlayManifest::Invalid)
+  end
+
   it "keeps the resolved overlay with each immutable source revision and restores it" do
     project = ProjectWorkspace.create!(name: "Dependency test", starter: "skills")
     workspace = ProjectWorkspace.new(project)

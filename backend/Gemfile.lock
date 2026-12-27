@@ -6,6 +6,14 @@ GIT
     carbn (0.1.0)
 
 GIT
+  remote: https://github.com/meleneth/gast.git
+  revision: b72bf836bdfa89c71ac5250868976f351623161d
+  ref: b72bf836bdfa89c71ac5250868976f351623161d
+  specs:
+    gast (0.1.0)
+      prism (>= 1.7, < 3)
+
+GIT
   remote: https://github.com/meleneth/retroui-rails.git
   revision: d9ab51ba6ed8a38333f12e498a2566dc45e860b4
   ref: d9ab51ba6ed8a38333f12e498a2566dc45e860b4
@@ -463,6 +471,7 @@ DEPENDENCIES
   crucible (>= 0.1.0)!
   crucible-charts (>= 0.1.0)!
   debug
+  gast!
   haml-rails
   image_processing (~> 1.2)
   importmap-rails
@@ -533,6 +542,7 @@ CHECKSUMS
   ffi (1.17.4-x86_64-linux-gnu) sha256=9d3db14c2eae074b382fa9c083fe95aec6e0a1451da249eab096c34002bc752d
   ffi (1.17.4-x86_64-linux-musl) sha256=3fdf9888483de005f8ef8d1cf2d3b20d86626af206cbf780f6a6a12439a9c49e
   fugit (1.14.0) sha256=e311a9cc85a54bb67649df45060e721282a1e2c8ebad40e41874a3a7d576f37e
+  gast (0.1.0)
   globalid (1.5.0) sha256=2b38ddb12f0765feba4a38b71032d8917ee341aaec0931f5d362eb5b192de4a3
   haml (7.5.2) sha256=fcef494c3c5f173f5b38338b1ade7e65b1de37194919b901f047cac76f370d42
   haml-rails (3.1.0) sha256=4366474d973e4b9d5326cb216f2073150cfeff4c2a3c07fadb49a490ffdf610b

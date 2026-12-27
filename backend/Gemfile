@@ -75,3 +75,4 @@ gem "retroui-rails", git: "https://github.com/meleneth/retroui-rails.git", ref: 
 
 # Carbn runs in the browser Ruby VM; Rails only packages its pinned library.
 gem "carbn", git: "https://github.com/meleneth/carbn.git", ref: "8f3e7a43dfdcb14d5f5d0631bf9b32dc58692d9a", require: false
+gem "gast", git: "https://github.com/meleneth/gast.git", ref: "b72bf836bdfa89c71ac5250868976f351623161d"

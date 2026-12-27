@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "uri"
+require "gast"
 
 module OverlayManifest
   class Invalid < StandardError; end
@@ -50,17 +51,13 @@ module OverlayManifest
   end
 
   def self.gemfile(rows)
-    lines = ['source "https://rubygems.org"']
-    normalize(rows).each do |row|
-      args = [row.fetch("name").inspect]
-      if !row.fetch("url").empty?
-        args << "git: #{row.fetch("url").inspect}"
-        args << "ref: #{row.fetch("ref").inspect}" unless row.fetch("ref").empty?
-      elsif !row.fetch("version").empty?
-        args.concat(row.fetch("version").split(",").map { |requirement| requirement.strip.inspect })
+    dependencies = normalize(rows)
+    GAST.build do
+      source "https://rubygems.org"
+      dependencies.each do |row|
+        options = {git: row.fetch("url"), ref: row.fetch("ref")}.reject { |_key, value| value.empty? }
+        gem row.fetch("name"), *row.fetch("version").split(",").map(&:strip), **options
       end
-      lines << "gem #{args.join(", ")}"
-    end
-    lines.join("\n") + "\n"
+    end.to_source
   end
 end

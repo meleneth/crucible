@@ -9,7 +9,8 @@ guest startup; otherwise use ordinary Ruby `require` in project code.
 
 No per-project image or WASM rebuild happens. A single generic native Ruby
 builder, installed alongside Rails, resolves and installs dependencies in a
-temporary Bundler workspace on demand. Its output is a portable RubyGems home
+temporary Bundler workspace on demand. GAST declares the temporary Gemfile from
+validated dependency intent; Bundler resolves and installs it. Its output is a portable RubyGems home
 (gems, gemspecs and assets), a manifest, resolved versions/Git commits and
 Gemfile.lock. A gzip JSON archive contains base64 file bytes; SHA-256 identifies
 the immutable artifact. Limits: 12 direct dependencies, 12,000 files, 12 MiB
