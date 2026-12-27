@@ -1,3 +1,16 @@
-<svg width="512" height="512" xmlns="http://www.w3.org/2000/svg">
-  <circle cx="256" cy="256" r="256" fill="red"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>Crucible bubbling with molten gold</title>
+  <rect width="64" height="64" rx="14" fill="#19182e"/>
+  <circle cx="20" cy="14" r="3.5" fill="#ff8138"/>
+  <circle cx="33" cy="9" r="5" fill="#ffce47"/>
+  <circle cx="45" cy="15" r="2.5" fill="#fff29a"/>
+  <path fill="#ff6531" d="M13 43Q18 50 25 48L34 43 45 49 52 43Q50 60 32 60T13 43"/>
+  <path fill="#ffdb52" d="M22 55 28 56 33 50 37 55 43 53Q40 60 32 60T22 55"/>
+  <path fill="#aaa8d5" d="M7 27H57L47 46Q44 51 32 51T17 46Z"/>
+  <path fill="#494568" d="M15 30H52L44 45Q42 48 32 48T20 44Z"/>
+  <path fill="#716e99" d="M20 34 28 35 30 46 24 44Z"/>
+  <ellipse cx="32" cy="27" rx="26" ry="9" fill="#fff1d3"/>
+  <ellipse cx="32" cy="27" rx="22" ry="6" fill="#ca3a24"/>
+  <path fill="#ff9824" d="M11 29Q15 25 22 26C23 16 35 16 36 25Q46 23 53 29L47 32V39A4 4 0 0 1 39 39V35Q39 33 36 33 18 34 11 29"/>
+  <path fill="#fff18b" d="M15 30Q20 27 27 28C30 21 38 23 39 28Q44 27 49 30 33 36 15 30"/>
 </svg>
