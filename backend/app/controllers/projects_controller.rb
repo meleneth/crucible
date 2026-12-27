@@ -14,7 +14,7 @@ class ProjectsController < ApplicationController
     @project_name = attributes&.[](:name)
     @starter = attributes&.[](:starter)
     flash.now[:alert] = error.message
-    render :index, status: :unprocessable_entity
+    render :index, status: :unprocessable_content
   end
 
   def show

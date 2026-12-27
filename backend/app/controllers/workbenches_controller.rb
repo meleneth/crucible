@@ -5,7 +5,7 @@ class WorkbenchesController < ApplicationController
   before_action { response.headers["Cache-Control"] = "no-store" }
 
   rescue_from Crucible::Invalid do |error|
-    render json: {error: error.message}, status: :unprocessable_entity
+    render json: {error: error.message}, status: :unprocessable_content
   end
 
   rescue_from ProjectWorkspace::Conflict do |error|
@@ -34,7 +34,7 @@ class WorkbenchesController < ApplicationController
     end
     result = Crucible::MetaDocument.handle({"source" => params[:source],
       "operation" => operation&.to_unsafe_h, "expected_revision" => params[:expected_revision]})
-    render json: result, status: result[:ok] ? :ok : :unprocessable_entity
+    render json: result, status: result[:ok] ? :ok : :unprocessable_content
   end
 
   def edit

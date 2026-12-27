@@ -96,11 +96,11 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(response).to have_http_status(:conflict)
     post "/projects/#{project.id}/save_source", params: {source: "system('echo bad')", seeds: [],
       expected_revision_id: data["revision_id"]}, as: :json
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
     index = data["charts"]["materials"]["edges"].index { |edge| edge["source"] == ["item", "ore"] }
     post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"], revision: data["revision"],
       operation: {kind: "attribute", view: "materials", edge: index, attribute: "quantity", value: "0"}}, as: :json
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
     expect(project.revisions.count).to eq(1)
   end
 
@@ -191,7 +191,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     ops.each do |operation|
       post "/projects/#{project.id}/edit_source", params: {expected_revision_id: data["revision_id"],
         revision: data["revision"], operation: operation}, as: :json
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
     expect(project.revisions.count).to eq(1)
   end
@@ -206,7 +206,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(project.revisions.count).to eq(1)
     post "/projects/#{project.id}/preview_source", params: {source: "item :", seeds: [],
       expected_revision_id: first["revision_id"]}, as: :json
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
     post "/projects/#{project.id}/preview_source", params: {source: draft, seeds: first["seeds"],
       expected_revision_id: "old"}, as: :json
     expect(response).to have_http_status(:conflict)
@@ -231,7 +231,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     assigned = submit.call(created, {kind: "property", id: ["item", "tin"], field: "category", value: "herbs"})
     renamed = submit.call(assigned, {kind: "catalog", catalog: "category", action: "rename", value: "herbs", new_value: "plants"})
     expect(renamed["source"]).to include("category :plants do", "category :plants\n")
-    submit.call(renamed, {kind: "catalog", catalog: "category", action: "delete", value: "plants"}, :unprocessable_entity)
+    submit.call(renamed, {kind: "catalog", catalog: "category", action: "delete", value: "plants"}, :unprocessable_content)
     expect(project.revisions.count).to eq(4)
     expect(head(project)["catalogs"].find { |catalog| catalog["definition"] == "category" }["entries"]).to include(a_hash_including("id" => "plants", "count" => 1))
   end
@@ -282,7 +282,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(saved["source"]).to eq(source)
     expect(project.revisions.count).to eq(2)
     post "/projects/#{project.id}/save_source", params: payload.merge(expected_revision_id: saved["revision_id"], meta_source: first["meta_source"]), as: :json
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
     expect(project.revisions.count).to eq(2)
     post "/projects/#{project.id}/save_source", params: payload.merge(expected_revision_id: first["revision_id"]), as: :json
     expect(response).to have_http_status(:conflict)
@@ -360,7 +360,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(updated["source"]).to include("produces :iron, 4")
     post "/projects/#{project.id}/edit_source", params: {expected_revision_id: updated["revision_id"],
       revision: updated["revision"], operation: {kind: "attribute", view: "missing", edge: index, attribute: "quantity", value: "5"}}, as: :json
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it "creates required single and collection relationships in one declaration and edits optional fields" do
@@ -392,7 +392,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     expect(head(project)["source"]).to include("backup(:ore)", 'note("authored")')
     submit.call({kind: "unset", id: ["process", "smelt"], field: "backup"})
     expect(head(project)["source"]).not_to include("backup(")
-    submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_entity)
+    submit.call({kind: "unset", id: ["process", "smelt"], field: "tool"}, :unprocessable_content)
   end
 
   it "recomputes pacing when authored acquisition rates and capacity change" do
@@ -519,7 +519,7 @@ RSpec.describe "Persistent project workbench", type: :request do
     invalid = source.sub("command :inspect", "command :eval")
     post "/projects/#{project.id}/save_source", params: {source: invalid, seeds: [],
       expected_revision_id: updated.fetch("revision_id")}, as: :json
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
     expect(project.revisions.count).to eq(2)
   end
 
