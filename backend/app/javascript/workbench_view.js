@@ -15,6 +15,12 @@ const svg = (tag, attrs = {}, text) => {
   return node
 }
 
+// Programmatic changes need a repaint without marking a new draft.
+function setSource(input, value) {
+  input.value = value
+  input.dispatchEvent(new Event("source:replace", { bubbles: true }))
+}
+
 // Layout only: semantics, audits, and reachability are provided by Ruby.
 // Kahn ranks the acyclic portion; remaining components are displayed in
 // their own column rather than falsely interpreting a cycle as a tree.
@@ -150,8 +156,8 @@ export class WorkbenchView {
       this.data = result
       this.draftProjection = null
       this.pendingSeeds = null
-      this.targets.source.value = result.source
-      this.targets.metaSource.value = result.meta_source
+      setSource(this.targets.source, result.source)
+      setSource(this.targets.metaSource, result.meta_source)
       this.metaEditor = result.meta_editor
       this.metaPath = []
       if (after) after(result)
@@ -173,8 +179,8 @@ export class WorkbenchView {
     if (!this.data || this.busy) return
     this.cancelDraft()
     this.draftProjection = null
-    this.targets.source.value = this.data.source
-    this.targets.metaSource.value = this.data.meta_source
+    setSource(this.targets.source, this.data.source)
+    setSource(this.targets.metaSource, this.data.meta_source)
     this.metaEditor = this.data.meta_editor
     this.metaPath = []
     this.pendingSeeds = null
@@ -429,7 +435,7 @@ export class WorkbenchView {
       this.metaEditor = result.editor
       if (operation?.kind === "remove") this.metaPath = operation.path.slice(0, -1)
       if (operation?.kind === "insert") this.metaPath = operation.path
-      this.targets.metaSource.value = result.editor.source
+      setSource(this.targets.metaSource, result.editor.source)
       this.renderMetaEditor()
     } catch (error) {
       if (!this.disposed && error.name !== "AbortError") this.status(error.message || "Meta editor failed", true)

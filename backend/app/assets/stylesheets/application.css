@@ -234,3 +234,39 @@ dialog[data-overlay-dialog] h2 { font-size: 1.5rem; font-weight: 800; }
 .cw-record-title { font-weight: 700; margin: 0 0 8px; }
 .cw-choice-sections .cw-content-list { max-height: 55vh; }
 @media (max-width: 760px) { .cw-choice-sections { grid-template-columns: minmax(0, 1fr); } }
+
+/* The mirror and native caret must use identical line and glyph metrics. */
+.cw-ruby { position: relative; }
+.cw-ruby pre { display: none; }
+@media (forced-colors: none) {
+  .cw-ruby.cw-highlighted :is(pre, textarea) {
+    margin: 0;
+    padding: 12px;
+    font: 12px/1.65 ui-monospace, monospace;
+    font-variant-ligatures: none;
+    letter-spacing: normal;
+    tab-size: 2;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+  .cw-ruby.cw-highlighted textarea {
+    background: hsl(225 24% 13%);
+    color: transparent;
+    caret-color: white;
+  }
+  .cw-ruby.cw-highlighted textarea::selection { background: hsl(217 50% 36%); color: transparent; }
+  .cw-ruby.cw-highlighted pre {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    user-select: none;
+    overflow: hidden;
+    color: hsl(220 24% 92%);
+  }
+  .cw-ruby .hljs-keyword, .cw-ruby .hljs-literal { color: hsl(282 90% 81%); }
+  .cw-ruby .hljs-string { color: hsl(148 58% 72%); }
+  .cw-ruby .hljs-symbol, .cw-ruby .hljs-title { color: hsl(192 88% 73%); }
+  .cw-ruby .hljs-number, .cw-ruby .hljs-variable { color: hsl(36 100% 73%); }
+  .cw-ruby .hljs-comment { color: hsl(218 16% 68%); }
+}

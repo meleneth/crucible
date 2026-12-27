@@ -10,8 +10,8 @@ function fixture(source = "old source") {
 }
 function setup() {
   const status = {dataset: {workbenchTarget: "status"}, classList: {toggle() {}}, textContent: ""}
-  const source = {dataset: {workbenchTarget: "source"}, value: ""}
-  const meta = {dataset: {workbenchTarget: "metaSource"}, value: ""}
+  const source = Object.assign(new EventTarget(), {dataset: {workbenchTarget: "source"}, value: ""})
+  const meta = Object.assign(new EventTarget(), {dataset: {workbenchTarget: "metaSource"}, value: ""})
   const root = {querySelectorAll(selector) {return selector === "[data-workbench-target]" ? [status, source, meta] : []}, setAttribute() {}}
   const calls = []
   let failure = null
@@ -855,4 +855,18 @@ test("native structured and formula edits submit revision-local source paths", (
     assert.deepEqual(edits[1], {kind: "native_field", id: ["friendly", "Missile"], field: "damage", path: [], value: "->(rank) { rank * 3 }"})
     assert.ok(descendants(root).some(node => node.tag === "polyline"))
   } finally {globalThis.document = oldDocument}
+})
+
+test("loading and discarding repaint both Ruby editors without creating drafts", async () => {
+  const {view, source, meta} = setup()
+  const paints = []
+  for (const input of [source, meta]) {
+    input.addEventListener("source:replace", () => paints.push(input.value))
+  }
+  await view.reset()
+  source.value = "item :tin"
+  meta.value = "domain :craft"
+  view.discard()
+  assert.deepEqual(paints, ["old source", "old meta", "old source", "old meta"])
+  assert.equal(view.dirty, false)
 })

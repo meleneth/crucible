@@ -108,7 +108,10 @@
         <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-source-panel"}) do %>
           <header class="cw-panel-head"><h2>Meta-DSL source</h2><div class="cw-actions"><%= render RetroUI::Rails::ButtonComponent.new(label: "Discard draft", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#discard"}}) %><%= render RetroUI::Rails::ButtonComponent.new(label: "Save workspace", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", data: {action: "workbench#apply"}}) %></div></header>
           <%= render RetroUI::Rails::LabelComponent.new(text: "Vocabulary, domain, grammar, affordances and workbench", for_id: "cw-meta-source") %>
-          <%= render RetroUI::Rails::TextareaComponent.new(html_options: {id: "cw-meta-source", class: "cw-meta-source", data: {workbench_target: "metaSource", action: "input->workbench#draftChanged"}, spellcheck: "false", aria: {label: "Meta-DSL source"}}) %>
+          <div class="cw-ruby" data-controller="ruby-source" data-action="input->ruby-source#highlight source:replace->ruby-source#highlight">
+            <pre aria-hidden="true"></pre>
+            <%= render RetroUI::Rails::TextareaComponent.new(html_options: {id: "cw-meta-source", class: "cw-meta-source", data: {workbench_target: "metaSource", action: "input->workbench#draftChanged"}, spellcheck: "false", aria: {label: "Meta-DSL source"}}) %>
+          </div>
         <% end %>
         <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel"}) do %>
           <header class="cw-panel-head"><h2>Structured Meta-DSL</h2></header>
@@ -128,7 +131,10 @@
     <%= render RetroUI::Rails::CardComponent.new(html_options: {class: "cw-panel cw-source-panel"}) do %>
       <header class="cw-panel-head"><h2>Project source</h2><div class="cw-actions"><%= render RetroUI::Rails::ButtonComponent.new(label: "Discard draft", variant: :outline, size: :sm, html_options: {class: "cw-button", data: {action: "workbench#discard"}}) %><%= render RetroUI::Rails::ButtonComponent.new(label: "Save workspace", variant: :default, size: :sm, html_options: {class: "cw-button cw-primary", data: {action: "workbench#apply"}}) %></div></header>
       <%= render RetroUI::Rails::LabelComponent.new(text: "Project DSL source", for_id: "cw-source", html_options: {class: "cw-sr"}) %>
-      <%= render RetroUI::Rails::TextareaComponent.new(html_options: {id: "cw-source", data: {workbench_target: "source", action: "input->workbench#draftChanged"}, spellcheck: "false", aria: {label: "Project DSL source"}}) %>
+      <div class="cw-ruby" data-controller="ruby-source" data-action="input->ruby-source#highlight source:replace->ruby-source#highlight">
+        <pre aria-hidden="true"></pre>
+        <%= render RetroUI::Rails::TextareaComponent.new(html_options: {id: "cw-source", data: {workbench_target: "source", action: "input->workbench#draftChanged"}, spellcheck: "false", aria: {label: "Project DSL source"}}) %>
+      </div>
     <% end %>
       </div>
     <% end %>
