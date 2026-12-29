@@ -75,7 +75,7 @@ workbench :vectorburn_level do
       column :special_weapon
     end
     surface do
-      layout :workspace, binding: :tabs do
+      layout :workspace, binding: :navigation, display: "Browse sections" do
         layout :flight_path_editor, binding: :columns, display: "Flight path" do
           component :flight_path_list, widget: :record_list, binding: :records, command: :select, definition: :flight_path, display: "Flight path declarations"
           component :flight_path_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :flight_path, display: "Source fields"

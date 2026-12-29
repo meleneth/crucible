@@ -142,7 +142,7 @@ workbench :abstract_motifs do
   view :design, projection: :design do
     content_inspector
     surface do
-      layout :workspace, binding: :tabs do
+      layout :workspace, binding: :navigation, display: "Browse sections" do
         layout :canvas_editor, binding: :columns, display: "Canvas" do
           component :canvas_list, widget: :record_list, binding: :records, command: :select, definition: :canvas, display: "Canvas declarations"
           component :canvas_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :canvas, display: "Source fields"

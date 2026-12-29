@@ -86,3 +86,38 @@ multiple compact structural operations across fields/declarations, grammar for
 nested requirement groups, and trivia-aware editing of canonical collection
 members remain separate future work. Recompute the workbench after each
 successful source edit; neither graph nor panel data is an editing store.
+
+### Navigation-first editor surfaces
+
+Use a navigation layout when the authored sections are independent browsing or
+editing destinations, rather than simultaneous dashboards:
+
+```ruby
+layout :workspace, binding: :navigation, display: "Browse sections" do
+  layout :monsters, binding: :columns, display: "Monsters" do
+    component :monster_list, widget: :record_list, binding: :records,
+      command: :select, definition: :monster, display: "Monster declarations"
+    component :monster_fields, widget: :record_properties, binding: :record,
+      command: :edit_properties, definition: :monster, display: "Fields"
+  end
+  component :balance, widget: :query_table, binding: :query,
+    query: :monster_balance, command: :select, display: "Balance"
+end
+```
+
+The labels and order come from the contract. No child is mounted until chosen;
+the active section survives projection refreshes. Clicking a record link opens
+its uniquely matched typed record browser when available. Unlike a tab layout,
+navigation starts at a list of destinations rather than auto-opening the first.
+
+Record-property browsers show labeled values first. Selecting a field mounts
+only its editor; Back to list returns to the field overview. Native collections
+use the same primitive at every nested level, retaining the original source
+paths. Source-only fields remain read-only. Specialized formula/graph views are
+available on the corresponding field. Set/Apply still writes through the existing
+validated revision operation; navigating away from an unsubmitted form does
+not save it.
+
+The shipped native starters use navigation. The additive upgrade revises only
+byte-identical prior shipped Meta-DSLs; customized contracts and previous
+revisions are not rewritten.

@@ -9,7 +9,7 @@ module Crucible
     MAX_DEPTH = 12
     # Compatible [binding, command] pairs constitute the primitive ABI.
     PRIMITIVES = {
-      layout: [[:stack, nil], [:detail, nil]],
+      layout: [[:stack, nil], [:detail, nil], [:navigation, nil]],
       message: [[:none, nil]],
       action: [[:draft, :inspect], [:selection, :remove]],
       tree: [[:tree, :select]],
@@ -18,7 +18,7 @@ module Crucible
       picker: [[:children, :insert]]
     }.freeze
     PROJECT_PRIMITIVES = {
-      layout: [[:stack, nil], [:detail, nil], [:columns, nil], [:tabs, nil]],
+      layout: [[:stack, nil], [:detail, nil], [:columns, nil], [:tabs, nil], [:navigation, nil]],
       message: [[:none, nil]],
       record_list: [[:records, :select], [:query, :select]],
       query_table: [[:query, :select]],

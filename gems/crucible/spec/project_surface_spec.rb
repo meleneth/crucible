@@ -57,6 +57,13 @@ RSpec.describe "Authored project design surfaces" do
     expect(Crucible::MetaDocument.new(candidate).snapshot[:choices][:global][:layout_bindings]).to include(":tabs")
   end
 
+  it "compiles labeled navigation and exposes the binding in the Meta-DSL editor" do
+    candidate = source.sub("binding: :columns", 'binding: :navigation, display: "Browse"')
+    surface = Crucible::MetaSource.new(candidate).workbench.schema[:views][:design][:surface]
+    expect(surface).to include(binding: :navigation, display: "Browse")
+    expect(Crucible::MetaDocument.new(candidate).snapshot[:choices][:global][:layout_bindings]).to include(":navigation")
+  end
+
   it "rejects incompatible commands, unknown definitions and duplicate identities" do
     [
       source.sub("command: :select", "command: :delete"),

@@ -1616,8 +1616,11 @@ module Crucible
       choice :tabs do
         value :tabs
       end
+      choice :navigation do
+        value :navigation
+      end
       choice_provider :layout_bindings do
-        literals [:stack, :detail, :columns, :tabs]
+        literals [:stack, :detail, :columns, :tabs, :navigation]
       end
       choice :always do
         value :always

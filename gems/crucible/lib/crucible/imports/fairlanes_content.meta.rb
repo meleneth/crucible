@@ -159,7 +159,7 @@ workbench :fairlanes_content do
       column :xp_per_hour, label: "XP/hour"
     end
     surface do
-      layout :workspace, binding: :tabs do
+      layout :workspace, binding: :navigation, display: "Browse sections" do
         layout :encounter_pool_editor, binding: :columns, display: "Encounter pool" do
           component :encounter_pool_list, widget: :record_list, binding: :records, command: :select, definition: :encounter_pool, display: "Encounter pool declarations"
           component :encounter_pool_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :encounter_pool, display: "Source fields"

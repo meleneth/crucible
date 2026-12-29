@@ -77,7 +77,7 @@ workbench :vectorburn_weapons do
       column :recovery
     end
     surface do
-      layout :workspace, binding: :tabs do
+      layout :workspace, binding: :navigation, display: "Browse sections" do
         layout :friendly_editor, binding: :columns, display: "Friendly" do
           component :friendly_list, widget: :record_list, binding: :records, command: :select, definition: :friendly, display: "Friendly declarations"
           component :friendly_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :friendly, display: "Editable literals"

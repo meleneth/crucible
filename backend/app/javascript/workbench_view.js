@@ -276,9 +276,28 @@ export class WorkbenchView {
     if (!this.data || this.busy) return
     this.selected = id
     this.viewSelections.set(this.viewName, id)
+    this.openRecordSection(this.view.surface, id)
     this.render("selection")
     if (focusGraph) [...this.targets.graph.querySelectorAll("[data-node-key]")]
       .find(el => el.dataset.nodeKey === key(id))?.focus()
+  }
+  // A link in a query table can lead directly to the authored record browser
+  // instead of selecting a record invisibly behind another section.
+  openRecordSection(surface, id) {
+    const contains = component => component.widget === "record_list" && component.definition === id?.[0] ||
+      (component.children || []).some(contains)
+    if (!surface || !contains(surface)) return
+    if (surface.binding === "navigation") {
+      const state = this.surfaceState(surface)
+      const matches = surface.children.filter(contains)
+      const selected = matches.find(child => child.id === state.activeChoice) || (matches.length === 1 ? matches[0] : null)
+      if (selected) {
+        state.activeChoice = selected.id
+        this.openRecordSection(selected, id)
+      }
+    } else if (surface.binding !== "tabs") {
+      for (const child of surface.children || []) this.openRecordSection(child, id)
+    }
   }
   panelSelection(kind) {
     return this.view.shared_selection ? this.selected : this.panelSelections.get(key([this.viewName, kind]))
@@ -605,6 +624,14 @@ export class WorkbenchView {
     switch (component.widget) {
       case "layout": {
         if (component.binding === "tabs") { this.renderEditorTabs(container, component, environment); break }
+        if (component.binding === "navigation") {
+          const items = component.children.filter(child => environment.visibility[child.visible] === true).map(child => ({
+            id: child.id, label: child.display || title(child.id),
+            render: panel => this.renderEditorComposition(panel, child.widget === "layout" ? {...child, display: undefined} : child, environment)
+          }))
+          this.renderChoiceNavigation(container, items, this.surfaceState(component), component.display || title(component.id), "Choose a section to browse.", "sections")
+          break
+        }
         const group = html("div", undefined, component.binding === "detail" ? "cw-meta-detail" : component.binding === "columns" ? "cw-editor-columns" : "cw-editor-stack")
         if (component.display) group.append(html("h3", component.display))
         for (const child of component.children) this.renderEditorComposition(group, child, environment)
@@ -635,6 +662,50 @@ export class WorkbenchView {
       default:
         environment.renderers?.[component.widget]?.(container, component, data, invoke)
     }
+  }
+  // One reusable drill-down primitive. The authored component tree supplies
+  // labels, order and visibility; only the chosen child mounts its controls.
+  renderChoiceNavigation(container, items, state, label, prompt, variant = "fields") {
+    if (!items.some(item => item.id === state.activeChoice)) state.activeChoice = null
+    const group = html("section", undefined, "cw-choice-nav cw-choice-" + variant)
+    const nav = html("div", undefined, "cw-choice-links")
+    nav.setAttribute("role", "group")
+    nav.setAttribute("aria-label", label)
+    const panel = html("div", undefined, "cw-choice-panel")
+    group.append(nav, panel); container.append(group)
+    const activate = () => {
+      panel.replaceChildren()
+      for (const [item, button] of controls) button.setAttribute("aria-pressed", String(item.id === state.activeChoice))
+      const selected = items.find(item => item.id === state.activeChoice)
+      const drillDown = variant !== "sections"
+      nav.hidden = drillDown && !!selected
+      panel.hidden = drillDown && !selected && items.length > 0
+      if (selected) {
+        if (drillDown) panel.append(this.button("Back to list", () => {
+          state.activeChoice = null
+          activate()
+          controls.find(([item]) => item.id === selected.id)?.[1].focus()
+        }))
+        panel.append(html("h4", selected.label, "cw-choice-heading"))
+        selected.render(panel)
+      } else if (items.length) panel.append(html("p", prompt, "cw-muted"))
+      else panel.append(html("p", "No entries.", "cw-muted"))
+    }
+    const controls = items.map(item => {
+      const button = this.button(item.label, () => {
+        state.activeChoice = state.activeChoice === item.id ? null : item.id
+        activate()
+        if (variant !== "sections" && state.activeChoice) {
+          panel.setAttribute("tabindex", "-1")
+          panel.focus()
+        }
+      })
+      button.classList.add("cw-choice-link")
+      if (item.hint !== undefined) button.append(html("span", String(item.hint), "cw-choice-hint"))
+      nav.append(button)
+      return [item, button]
+    })
+    activate()
   }
   renderEditorTabs(container, component, environment) {
     const children = component.children.filter(child => environment.visibility[child.visible] === true)
@@ -671,24 +742,29 @@ export class WorkbenchView {
         const button = this.button(caption, () => choose(node.path), "cw-link")
         button.setAttribute("aria-pressed", String(same(node.path, data.path)))
         group.append(button)
-        if (node.children.length) visit(node.children, group)
+        if (node.children.length && node.path.every((part, i) => data.path[i] === part)) visit(node.children, group)
         parent.append(group)
       }
     }
     visit(data.nodes, tree); container.append(tree)
   }
   renderEditorPicker(container, component, data, submit) {
-    const select = this.widget("select")
-    select.setAttribute("aria-label", component.display)
-    data.choices.forEach(spec => select.append(new Option(title(spec.token), spec.token)))
-    const fields = html("div")
-    const render = () => {
-      fields.replaceChildren()
-      const kind = data.choices.find(spec => spec.token === select.value)
-      if (kind) this.metaForm(fields, kind, null, values => submit({token: kind.token, ...values}), component.submit, data.path)
+    const items = data.choices.map(spec => ({id: spec.token, label: title(spec.token),
+      render: panel => this.metaForm(panel, spec, null, values => submit({token: spec.token, ...values}), component.submit, data.path)}))
+    const state = this.surfaceState({id: [component.id, data.path], widget: "meta_insert_navigation"})
+    const wrapper = html("details")
+    wrapper.append(html("summary", component.display))
+    wrapper.open = state.open === true
+    let mounted = false
+    const mount = () => {
+      if (wrapper.open && !mounted) {
+        this.renderChoiceNavigation(wrapper, items, state, component.display, "Choose a declaration type to add.")
+        mounted = true
+      }
     }
-    container.append(html("h3", component.display), select, fields)
-    select.addEventListener("change", render); render()
+    wrapper.addEventListener("toggle", () => {state.open = wrapper.open; mount()})
+    mount()
+    container.append(wrapper)
   }
   renderMetaEditor() {
     const el = this.targets.metaEditor
@@ -1000,8 +1076,11 @@ export class WorkbenchView {
       if (summary) summary.textContent = filtered.length + " / " + entries.length
       for (const entry of filtered) {
         const row = html("div", undefined, "cw-content-row" + (same(entry.id, this.selected) ? " cw-selected-row" : ""))
-        row.append(this.button(this.label(entry.id), () => select(entry.id)), html("span", entry.id[0] + " · " + entry.id[1], "cw-muted"))
-        if (!entry.data.in_projection) row.append(this.widget("warning", "Outside graph"))
+        const link = this.button(this.label(entry.id), () => select(entry.id))
+        link.setAttribute("aria-pressed", String(same(entry.id, this.selected)))
+        row.append(link)
+        if (this.label(entry.id) !== entry.id[1]) row.append(html("span", entry.id[1], "cw-muted"))
+        if (!this.projection.native_import && !entry.data.in_projection) row.append(this.widget("warning", "Outside graph"))
         list.append(row)
       }
       if (!filtered.length) list.append(html("p", "No matching records.", "cw-muted"))
@@ -1511,34 +1590,52 @@ export class WorkbenchView {
     const definition = (this.projection.definitions || []).find(def => def.name === record.id[0])
     const nativeImport = this.projection.native_import
     const nativeFields = (nativeImport?.fields || []).filter(field => same(field.id, record.id))
+    const items = []
+    el.append(html("h3", this.label(record.id), "cw-record-title"))
     if (nativeImport) {
-      el.append(html("p", "Source-backed values only; unsupported expressions, defaults and generated declarations stay in the DSL source.", "cw-muted"))
+      el.append(html("p", "Only source-backed values are editable.", "cw-muted"))
       const opaque = nativeImport.opaque_fields.filter(field => same(field.id, record.id))
-      for (const field of opaque) el.append(html("p", title(field.field) + " — computed or unsupported source (line " + field.line + ")", "cw-muted"))
+      for (const field of opaque) items.push({
+        id: "opaque:" + field.field, label: title(field.field), hint: "Source only",
+        render: panel => panel.append(html("p", "Computed or unsupported source (line " + field.line + ")", "cw-muted"))
+      })
     }
-    this.section(el, "Properties", nativeImport ? Object.values(data.property_modes || {}).filter(mode => mode.writable).length : definition?.properties.length || 0)
     for (const property of definition?.properties || []) {
       const modes = data.property_modes?.[property.name]
       if (!modes?.writable || nativeFields.some(field => field.field === property.name)) continue
-      const form = html("form", undefined, "cw-inline-form cw-property-form")
-      const input = this.valueInput(property, record.fields[property.name], "Edit " + title(property.name))
-      const save = this.widget("button", "Set"); save.type = "submit"
-      form.append(this.widget("label", title(property.name)), input, save)
-      form.addEventListener("submit", event => {
-        event.preventDefault()
-        this.edit({kind: "property", id: record.id, field: property.name, value: input.value})
-      })
-      el.append(form)
-      if (!property.required && modes?.removable) el.append(this.button("Clear " + title(property.name), () =>
-        this.edit({kind: "unset", id: record.id, field: property.name}), "cw-button"))
+      items.push({id: "property:" + property.name, label: title(property.name),
+        hint: this.queryValue(record.fields[property.name]), render: panel => {
+          const form = html("form", undefined, "cw-inline-form cw-property-form")
+          const input = this.valueInput(property, record.fields[property.name], "Edit " + title(property.name))
+          const save = this.widget("button", "Set"); save.type = "submit"
+          form.append(this.widget("label", title(property.name)), input, save)
+          form.addEventListener("submit", event => {
+            event.preventDefault()
+            this.edit({kind: "property", id: record.id, field: property.name, value: input.value})
+          })
+          panel.append(form)
+          if (!property.required && modes.removable) panel.append(this.button("Clear " + title(property.name), () =>
+            this.edit({kind: "unset", id: record.id, field: property.name}), "cw-button"))
+        }})
     }
+    for (const field of nativeFields) items.push({id: "native:" + field.field, label: title(field.field),
+      hint: field.view === "formula" ? "Formula" : field.visual?.kind || this.nativeNodeHint(field.tree),
+      render: panel => this.renderNativeField(panel, field)})
     for (const analysis of nativeImport?.analyses || []) {
-      if (analysis.kind === "curve" && same(analysis.id, record.id)) {
-        el.append(html("h4", title(analysis.name)))
-        this.renderNativeLine(el, analysis.points.map(point => [point.x, point.y]), analysis.unit)
-      }
+      if (analysis.kind === "curve" && same(analysis.id, record.id)) items.push({
+        id: "analysis:" + analysis.name, label: title(analysis.name), hint: "Curve",
+        render: panel => this.renderNativeLine(panel, analysis.points.map(point => [point.x, point.y]), analysis.unit)
+      })
     }
-    for (const field of nativeFields) this.renderNativeField(el, field)
+    this.renderChoiceNavigation(el, items, this.surfaceState({id: record.id, widget: "property_navigation"}),
+      "Fields for " + this.label(record.id), "Choose a field to edit.")
+  }
+  nativeNodeHint(node) {
+    if (!node) return ""
+    if (node.kind === "leaf") return this.queryValue(node.value)
+    if (node.kind === "opaque" || node.kind === "nil") return "Source only"
+    if (node.kind === "range") return "Range"
+    return (node.children || node.entries || []).length + " entries"
   }
   renderNativeEdit(el, field, path, input, label, action = "Set") {
     const form = html("form", undefined, "cw-inline-form cw-property-form")
@@ -1550,7 +1647,7 @@ export class WorkbenchView {
     })
     el.append(form)
   }
-  renderNativeTree(el, field, node, label = "Value") {
+  renderNativeTree(el, field, node, label = "Value", trail = []) {
     if (!node) return
     if (node.kind === "leaf") {
       const input = this.valueInput({base: node.type === "symbol" ? "string" : node.type, required: true}, node.value, "Edit " + label)
@@ -1561,25 +1658,25 @@ export class WorkbenchView {
       el.append(html("p", label + ": " + (node.source || "nil") + " (read-only)", "cw-muted"))
       return
     }
-    const group = html("details"); group.open = true
-    group.append(html("summary", label + (node.kind === "range" ? (node.exclusive ? " (exclusive range)" : " (range)") : node.kind === "call" ? " (" + node.name + ")" : " (" + (node.children || node.entries || []).length + ")")))
-    const children = html("div"); children.style.paddingLeft = "12px"
-    if (node.collection) {
-      const details = html("details")
-      details.append(html("summary", "Add, remove or reorder literal entries"))
+    const items = []
+    const childItem = (child, name, i) => items.push({
+      id: "child:" + i, label: name, hint: this.nativeNodeHint(child),
+      render: panel => this.renderNativeTree(panel, field, child, name, [...trail, i])
+    })
+    if (node.kind === "range") (node.children || []).forEach((child, i) => childItem(child, i === 0 ? "From" : "To", i))
+    if (node.kind === "list" || node.kind === "call") (node.children || []).forEach((child, i) => childItem(child, child.kind === "leaf" ? String(child.value) : "#" + (i + 1), i))
+    if (node.kind === "map") (node.entries || []).forEach((entry, i) => childItem(entry.child, entry.key, i))
+    if (node.collection) items.push({id: "collection", label: "Edit collection", hint: "Add, remove or reorder", render: panel => {
       const input = html("textarea"); input.rows = 4; input.value = node.collection.source
       input.style.width = "100%"
-      this.renderNativeEdit(details, field, node.collection.path, input, "Ruby literal collection", "Apply")
-      children.append(details)
-    }
-    if (node.kind === "range") (node.children || []).forEach((child, i) => this.renderNativeTree(children, field, child, i === 0 ? "From" : "To"))
-    if (node.kind === "list" || node.kind === "call") (node.children || []).forEach((child, i) => this.renderNativeTree(children, field, child, "#" + (i + 1)))
-    if (node.kind === "map") (node.entries || []).forEach(entry => this.renderNativeTree(children, field, entry.child, entry.key))
-    group.append(children); el.append(group)
+      this.renderNativeEdit(panel, field, node.collection.path, input, "Ruby literal collection", "Apply")
+    }})
+    this.renderChoiceNavigation(el, items,
+      this.surfaceState({id: [field.id, field.field, trail], widget: "native_tree_navigation"}),
+      label, "Choose an entry to edit.")
   }
   renderNativeField(el, field) {
     const panel = html("div"); panel.style.marginTop = "16px"
-    panel.append(html("h4", title(field.field)))
     if (field.view === "formula") {
       const input = html("textarea"); input.rows = 2; input.value = field.source; input.style.width = "100%"
       this.renderNativeEdit(panel, field, [], input, "Numeric formula", "Apply formula")

@@ -40,7 +40,7 @@ workbench :fairlanes_story do
   view :design, projection: :design do
     content_inspector
     surface do
-      layout :workspace, binding: :tabs do
+      layout :workspace, binding: :navigation, display: "Browse sections" do
         layout :autoplay_route_editor, binding: :columns, display: "Autoplay route" do
           component :autoplay_route_list, widget: :record_list, binding: :records, command: :select, definition: :autoplay_route, display: "Autoplay route declarations"
           component :autoplay_route_fields, widget: :record_properties, binding: :record, command: :edit_properties, definition: :autoplay_route, display: "Source fields"

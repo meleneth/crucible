@@ -660,7 +660,7 @@ test("classification matrix displays authoritative coverage distinctions", () =>
 })
 
 function interactiveElement(tag, text) {
-  return {tag, textContent: text, children: [], attributes: {}, listeners: {}, dataset: {}, value: "",
+  return {tag, textContent: text, children: [], attributes: {}, listeners: {}, dataset: {}, style: {}, value: "",
     append(...children) {this.children.push(...children)},
     replaceChildren(...children) {this.children = children},
     setAttribute(name, value) {this.attributes[name] = value},
@@ -757,42 +757,81 @@ test("authored tab layouts mount only the active child and remember nested choic
 })
 
 
-test("native imports edit only projected literals and do not offer structural creation", () => {
+test("native property navigation mounts only a clicked field and preserves the edit target", () => {
   const {view} = setup()
   const id = ["friendly", "Missile"]
   view.data = fixture()
   view.data.native_import = {partial: true, opaque_fields: [{id, field: "damage", line: 14}]}
   view.data.definitions = [{name: "friendly", properties: [
-    {name: "speed", base: "decimal"}, {name: "damage", base: "decimal"}
+    {name: "speed", base: "decimal"}, {name: "range", base: "decimal"}, {name: "damage", base: "decimal"}
   ]}]
-  const oldDocument = globalThis.document
-  const element = tag => ({tag, children: [], append(...children) {this.children.push(...children)},
-    replaceChildren(...children) {this.children = children}, addEventListener() {}})
-  globalThis.document = {createElement: element}
-  view.widget = kind => element(kind)
-  view.valueInput = (_, value) => ({value})
-  view.section = () => {}
+  const previousDocument = globalThis.document
+  globalThis.document = {createElement: interactiveElement}
+  const all = interactiveView(view)
+  const edits = []
+  view.edit = op => edits.push(op)
+  const data = {record: {id, fields: {speed: 19, range: 22}},
+    property_modes: {speed: {writable: true, removable: false}, range: {writable: true}, damage: {writable: false}}}
+  const root = interactiveElement("div")
+  const click = label => all(root).find(node => node.tag === "button" && node.textContent === label).listeners.click()
+  const forms = () => all(root).filter(node => node.tag === "form")
   try {
-    const properties = element("div")
-    view.renderRecordProperties(properties, {record: {id, fields: {speed: 19}},
-      property_modes: {speed: {writable: true, removable: false}, damage: {writable: false, removable: false}}})
-    assert.equal(properties.children.filter(child => child.tag === "form").length, 1)
-    assert.ok(properties.children.some(child => /computed or unsupported/.test(child.textContent || "")))
-    const create = element("div")
+    view.renderRecordProperties(root, data)
+    assert.equal(forms().length, 0)
+    assert.ok(all(root).some(node => node.textContent === "19"))
+    click("speed")
+    assert.equal(forms().length, 1)
+    forms()[0].children[1].value = "20"
+    forms()[0].listeners.submit({preventDefault() {}})
+    assert.deepEqual(edits, [{kind: "property", id, field: "speed", value: "20"}])
+    click("Back to list"); assert.equal(forms().length, 0)
+    click("range")
+    assert.equal(forms().length, 1)
+    assert.equal(forms()[0].children[1].value, "22")
+    root.replaceChildren(); view.renderRecordProperties(root, data)
+    assert.equal(forms()[0].children[1].value, "22")
+    click("Back to list"); click("damage")
+    assert.equal(forms().length, 0)
+    assert.ok(all(root).some(node => /Computed or unsupported/.test(node.textContent || "")))
+    const create = interactiveElement("div")
     view.renderCreate(create)
     assert.match(create.children[0].textContent, /existing literals only/)
-  } finally {globalThis.document = oldDocument}
+  } finally {globalThis.document = previousDocument}
+})
+
+test("authored navigation opens one labeled section and follows typed record links", () => {
+  const {view} = setup()
+  const previousDocument = globalThis.document
+  globalThis.document = {createElement: interactiveElement}
+  const all = interactiveView(view), root = interactiveElement("div")
+  const surface = {id: "root", widget: "layout", binding: "navigation", visible: "always", children: [
+    {id: "monsters", widget: "layout", binding: "stack", display: "Monsters", visible: "always", children: [
+      {id: "list", widget: "record_list", binding: "records", definition: "monster", visible: "always"}]},
+    {id: "story", widget: "message", display: "Story", visible: "always"},
+    {id: "hidden", widget: "message", display: "Hidden", visible: "selected"}]}
+  const environment = {visibility: {always: true, selected: false}, bindings: {}, commands: {},
+    renderers: {record_list: el => el.append(interactiveElement("form"))}}
+  const render = () => {root.replaceChildren(); view.renderEditorComposition(root, surface, environment)}
+  const click = label => all(root).find(node => node.tag === "button" && node.textContent === label).listeners.click()
+  const forms = () => all(root).filter(node => node.tag === "form")
+  try {
+    render()
+    assert.equal(forms().length, 0)
+    assert.ok(!all(root).some(node => node.textContent === "Hidden"))
+    click("Monsters"); assert.equal(forms().length, 1)
+    click("Story"); assert.equal(forms().length, 0)
+    view.openRecordSection(surface, ["monster", "mouse"]); render()
+    assert.equal(forms().length, 1)
+    click("Monsters"); assert.equal(forms().length, 0)
+  } finally {globalThis.document = previousDocument}
 })
 
 test("native structured and formula edits submit revision-local source paths", () => {
   const {view} = setup()
   const oldDocument = globalThis.document
-  const element = tag => ({tag, children: [], style: {}, attributes: {},
-    append(...children) {this.children.push(...children)},
-    setAttribute(name, value) {this.attributes[name] = value},
-    addEventListener(name, callback) {this[name] = callback}})
+  const element = interactiveElement
   globalThis.document = {createElement: element, createElementNS: (_, tag) => element(tag)}
-  view.widget = kind => element(kind)
+  interactiveView(view)
   view.valueInput = (_, value) => ({value: String(value)})
   view.renderProjectionTable = () => {}
   const edits = []
@@ -802,15 +841,17 @@ test("native structured and formula edits submit revision-local source paths", (
     const root = element("div")
     view.renderNativeField(root, {id: ["recipe", "potion"], field: "inputs", view: "tree",
       tree: {kind: "map", entries: [{key: "herb", child: {kind: "leaf", type: "integer", value: 2, path: [0]}}]}})
+    assert.equal(descendants(root).filter(node => node.tag === "form").length, 0)
+    descendants(root).find(node => node.tag === "button" && node.textContent === "herb").listeners.click()
     const leafForm = descendants(root).find(node => node.tag === "form")
     leafForm.children[1].value = "3"
-    leafForm.submit({preventDefault() {}})
+    leafForm.listeners.submit({preventDefault() {}})
     assert.deepEqual(edits[0], {kind: "native_field", id: ["recipe", "potion"], field: "inputs", path: [0], value: "3"})
     view.renderNativeField(root, {id: ["friendly", "Missile"], field: "damage", view: "formula",
       source: "->(rank) { rank * 2 }", points: [{inputs: {rank: 1}, value: 2}, {inputs: {rank: 2}, value: 4}]})
     const formulaForm = descendants(root).filter(node => node.tag === "form")[1]
     formulaForm.children[1].value = "->(rank) { rank * 3 }"
-    formulaForm.submit({preventDefault() {}})
+    formulaForm.listeners.submit({preventDefault() {}})
     assert.deepEqual(edits[1], {kind: "native_field", id: ["friendly", "Missile"], field: "damage", path: [], value: "->(rank) { rank * 3 }"})
     assert.ok(descendants(root).some(node => node.tag === "polyline"))
   } finally {globalThis.document = oldDocument}
